@@ -51,6 +51,25 @@ VAE = os.environ.get("WEBCOMIC_CHAR_KLEIN_VAE", "flux2-vae.safetensors")
 STYLE = ("Manhwa illustration, crisp black outlines and hard-edged flat color, "
          "every edge in sharp focus.")
 
+PROJECT_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "characters")
+
+
+def style_for(project: str | None) -> str:
+    """The style sentence appended to every prompt for `project`.
+
+    A project can set its own look in characters/<project>/style.txt (one sentence, kept with that project's
+    bible, so it is gitignored with it); without one, the house manhwa STYLE applies. Added for a project
+    drawn in soft modern anime, where the manhwa tail fought the look it needed.
+    """
+    if project:
+        path = os.path.join(PROJECT_ROOT, project, "style.txt")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                text = f.read().strip()
+            if text:
+                return text
+    return STYLE
+
 
 class KleinError(RuntimeError):
     pass
@@ -192,8 +211,10 @@ def layout(prompt: str, boxes, width: int, height: int) -> str:
 def generate(prompt: str, out_dir: str, width: int = 832, height: int = 1216,
              seed: int | None = None, refs: list[str] | None = None, boxes=None,
              megapixels: float = 1.0, steps: int | None = None, stem: str = "klein",
-             add_style: bool = True, timeout: int = 900) -> str:
+             add_style: bool = True, timeout: int = 900, project: str | None = None) -> str:
     """Render with Klein; return the saved PNG path.
+
+    project: whose style sentence to append (see style_for); None means the house style.
 
     refs: reference images, referred to in the prompt as "image 1", "image 2"
         in the order given. Each is encoded at `megapixels` (1.0 is about
@@ -205,7 +226,7 @@ def generate(prompt: str, out_dir: str, width: int = 832, height: int = 1216,
     width, height = _snap(width), _snap(height)
     if seed is None:
         seed = uuid.uuid4().int % (2 ** 31)
-    text = f"{prompt.rstrip()} {STYLE}" if add_style else prompt
+    text = f"{prompt.rstrip()} {style_for(project)}" if add_style else prompt
     if boxes:
         text = layout(text, boxes, width, height)
     refs = refs or []
@@ -407,7 +428,7 @@ TURNAROUND_VIEWS = [
 
 def turnaround_sheet(ref_path: str, description: str, out_dir: str, width: int = 2560,
                      height: int = 1024, seed: int | None = None, extra_prompt: str = "",
-                     timeout: int = 900) -> tuple[str, dict[str, str]]:
+                     timeout: int = 900, project: str | None = None) -> tuple[str, dict[str, str]]:
     """Front, three-quarter, profile and back in ONE render, each view in its own box.
 
     Measured 2026-10-17: four separate figures, each wholly inside its box
@@ -437,7 +458,7 @@ def turnaround_sheet(ref_path: str, description: str, out_dir: str, width: int =
               "same character in every view: " + description.rstrip(". ") + "." + extra + " Every view "
               "keeps the face, hair and costume of the reference image. Lit from the upper left.")
     sheet = generate(prompt, out_dir, width, height, seed=seed, refs=[ref_path], boxes=boxes,
-                     stem="turnaround", timeout=timeout)
+                     stem="turnaround", timeout=timeout, project=project)
     panel_dir = os.path.splitext(sheet)[0]
     os.makedirs(panel_dir, exist_ok=True)
     im = Image.open(sheet)
@@ -464,7 +485,7 @@ def megapixels_of(path: str) -> float:
     return w * h / (1024 * 1024)
 
 
-__all__ = ["KLEIN_URL", "STYLE", "KleinError", "is_up", "ensure_running", "layout",
+__all__ = ["KLEIN_URL", "STYLE", "style_for", "KleinError", "is_up", "ensure_running", "layout",
            "generate", "edit_region", "clean_matte", "turnaround_sheet", "TURNAROUND_VIEWS",
            "paste_face", "EXPRESSIONS", "find_face_box",
            "megapixels_of"]

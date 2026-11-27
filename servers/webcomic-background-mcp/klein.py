@@ -81,6 +81,22 @@ VAE = os.environ.get("WEBCOMIC_BG_KLEIN_VAE", "flux2-vae.safetensors")
 STYLE = ("Manhwa illustration, crisp black outlines and hard-edged flat color, "
          "every edge in sharp focus.")
 
+WORLD_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "world")
+
+
+def style_for(project: str | None) -> str:
+    """The style sentence appended to every prompt for `project`: world/<project>/style.txt if the project
+    sets its own look (gitignored with that project's world bible), else the house STYLE. Mirrors the
+    character server's style_for so a project's plates and figures share one look."""
+    if project:
+        path = os.path.join(WORLD_ROOT, project, "style.txt")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                text = f.read().strip()
+            if text:
+                return text
+    return STYLE
+
 SKETCH_LEAD = ("Image 1 is a white-on-black line drawing that fixes the exact composition, "
                "camera angle and the outline of every object. Draw the scene it lays out as a "
                "manhwa background illustration, keeping every object exactly where and as large "
@@ -224,7 +240,7 @@ def _snap(v: int) -> int:
 def generate(prompt: str, out_dir: str, width: int = 1024, height: int = 768,
              seed: int | None = None, refs: list[str] | None = None,
              megapixels: float = 1.0, steps: int | None = None, stem: str = "klein",
-             add_style: bool = True, timeout: int = 900) -> str:
+             add_style: bool = True, timeout: int = 900, project: str | None = None) -> str:
     """Render with Klein; return the saved PNG path.
 
     refs: reference images, referred to in the prompt as "image 1", "image 2"
@@ -240,7 +256,7 @@ def generate(prompt: str, out_dir: str, width: int = 1024, height: int = 768,
     width, height = _snap(width), _snap(height)
     if seed is None:
         seed = uuid.uuid4().int % (2 ** 31)
-    text = f"{prompt.rstrip()} {STYLE}" if add_style else prompt
+    text = f"{prompt.rstrip()} {style_for(project)}" if add_style else prompt
     refs = refs or []
     g = {
         "1": {"class_type": "UNETLoader", "inputs": {"unet_name": MODEL, "weight_dtype": "default"}},
@@ -283,7 +299,8 @@ def _layout(prompt: str, box, width: int, height: int) -> str:
 
 
 def edit(image_path: str, instruction: str, out_dir: str, box=None, seed: int | None = None,
-         restyle: bool = False, feather: int = 14, pad: int = 24, timeout: int = 900) -> str:
+         restyle: bool = False, feather: int = 14, pad: int = 24, timeout: int = 900,
+         project: str | None = None) -> str:
     """Edit an existing plate; the source file is never modified.
 
     box: (x0, y0, x1, y1) in the source's pixels. Klein redraws the whole frame
@@ -303,7 +320,7 @@ def edit(image_path: str, instruction: str, out_dir: str, box=None, seed: int | 
         text = f"{text} Keep everything else in the picture exactly as it is."
     raw = generate(text, out_dir, W, H, seed=seed, refs=[image_path],
                    megapixels=W * H / (1024 * 1024), stem="edit_raw",
-                   add_style=restyle, timeout=timeout)
+                   add_style=restyle, timeout=timeout, project=project)
     stem = os.path.splitext(os.path.basename(image_path))[0]
     new = Image.open(raw).convert("RGB")
     if new.size != (W, H):

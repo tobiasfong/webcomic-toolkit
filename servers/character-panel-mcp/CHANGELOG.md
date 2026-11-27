@@ -8,6 +8,28 @@ This server lives in the [`webcomic-toolkit`](https://github.com/tobiasfong/webc
 monorepo (`servers/character-panel-mcp`) alongside its sibling servers from day one;
 releases are tagged `character-panel-mcp@vX.Y.Z`.
 
+## [2.2.0] — 2026-11-27 — a project's own style; episodes reviewed on one page
+
+A project drawn in soft modern anime could not use this server's tools: every render had
+"Manhwa illustration, crisp black outlines and hard-edged flat color" appended, and it fought
+the look. And an 87-picture episode, approved one picture per chat message, made review the
+bottleneck rather than rendering.
+
+### Added
+
+- **Per-project style.** `klein_workflow.style_for(project)` reads
+  `characters/<project>/style.txt` (kept with that project's gitignored bible); without one, the
+  house manhwa `STYLE` applies, so existing projects are unchanged. `generate()` and
+  `turnaround_sheet()` take `project=`, and every tool passes its project through.
+- **`tools/episode.py`** — an episode file (JSON, kept with the episode's output) that drives
+  every frame render and records every decision: per-frame characters (their primary bible
+  pictures as references, padded), the place in words, each description resolved from the
+  bible with per-scene and per-frame costume swaps, every render, approvals. Follows AGENTS.md,
+  "A CG or new pose from an approved sprite".
+- **`tools/review_server.py`** — a local review page (127.0.0.1 only) for an episode file:
+  every frame grouped by section with its script lines and staging, Approve / Reroll / Note per
+  frame. Rerolls queue and render one at a time in the background while the page refreshes.
+
 ## [2.1.0] — 2026-11-07 — hands in one step
 
 Fixing two hands on one sprite took about two hours, almost all of it on routes

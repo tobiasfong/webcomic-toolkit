@@ -150,7 +150,7 @@ def generate_background(
     out_dir = os.path.join(OUTPUT_DIR, world._slug(project))
     try:
         out_path = klein.generate(lead + prompt, out_dir, width, height,
-                                  seed=seed, refs=refs)
+                                  seed=seed, refs=refs, project=project)
     except klein.KleinError as e:
         return _fail(e)
     return f"Background generated: {out_path}\n" + canvas_note
@@ -248,7 +248,7 @@ def generate_city_scene(
 
     try:
         out_path = klein.generate(klein.SKETCH_LEAD + prompt, out_dir, width, height,
-                                  seed=seed, refs=[sketch_path], stem="city")
+                                  seed=seed, refs=[sketch_path], stem="city", project=project)
     except klein.KleinError as e:
         return _fail(e)
     src = "plan" if use_plan else f"city_seed {city_seed}"
@@ -316,7 +316,7 @@ def generate_prop_scene(
 
     try:
         out_path = klein.generate(klein.SKETCH_LEAD + prompt, out_dir, width, height,
-                                  seed=seed, refs=[sketch_path], stem="props")
+                                  seed=seed, refs=[sketch_path], stem="props", project=project)
     except klein.KleinError as e:
         return _fail(e)
     return (f"Prop scene generated: {out_path}\n"
@@ -616,7 +616,7 @@ def edit_background(
     if box and len(box) != 4:
         return "mask_box must be exactly [x0, y0, x1, y1]."
     try:
-        out = klein.edit(image_path, instruction, out_dir, box=box, seed=seed, restyle=restyle)
+        out = klein.edit(image_path, instruction, out_dir, box=box, seed=seed, restyle=restyle, project=project)
     except klein.KleinError as e:
         return _fail(e)
     return (f"Edited: {out}\n"

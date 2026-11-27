@@ -72,7 +72,7 @@ def _klein_pose(character, pose, prompt, project, width, height, seed, out_dir, 
         return f"Could not generate pose: {e}"
     text = _klein_pose_text(entry, pose, prompt)
     try:
-        raw = klein_workflow.generate(text, out_dir, width, height, seed=seed, refs=[ref], stem="pose")
+        raw = klein_workflow.generate(text, out_dir, width, height, seed=seed, refs=[ref], stem="pose", project=project)
     except klein_workflow.KleinError as e:
         return f"Generation failed: {e}"
     if not matte:
@@ -306,7 +306,7 @@ def generate_character_concept(
     try:
         paths = [klein_workflow.generate(text, out_dir, width, height,
                                          seed=(seed + i) if seed is not None else None,
-                                         stem="concept")
+                                         stem="concept", project=project)
                  for i in range(n)]
     except klein_workflow.KleinError as e:
         return f"Generation failed: {e}"
@@ -453,7 +453,7 @@ def generate_reference_sheet(
         try:
             raw = klein_workflow.generate(text, out_dir, width, height,
                                           seed=(seed + i) if seed is not None else None,
-                                          refs=[ref], stem="view")
+                                          refs=[ref], stem="view", project=project)
         except klein_workflow.KleinError as e:
             lines.append(f"• {view}: FAILED — {e}")
             continue
@@ -556,7 +556,7 @@ def generate_turnaround_sheet(
     try:
         sheet_path, panels = klein_workflow.turnaround_sheet(
             ref_path, entry["description"], out_dir, width=width, height=height,
-            seed=seed, extra_prompt=extra_prompt)
+            seed=seed, extra_prompt=extra_prompt, project=project)
     except klein_workflow.KleinError as e:
         return f"Turnaround sheet generation failed: {e}"
     lines = "\n".join(f"  {k}: {v}" for k, v in panels.items())
@@ -626,7 +626,7 @@ def edit_character_image(
             edited_path = klein_workflow.generate(
                 instruction, out_dir, canvas_width or w0, canvas_height or h0, seed=seed,
                 refs=[image_path], megapixels=klein_workflow.megapixels_of(image_path),
-                stem="edit")
+                stem="edit", project=project)
     except klein_workflow.KleinError as e:
         return f"Edit failed: {e}"
     matte_note = ""
@@ -702,7 +702,7 @@ def generate_scene(
             "costume of their own reference image.")
     out_dir = os.path.join(OUTPUT_DIR, characters._slug(project), "_scenes")
     try:
-        p = klein_workflow.generate(text, out_dir, width, height, seed=seed, refs=refs, stem="scene")
+        p = klein_workflow.generate(text, out_dir, width, height, seed=seed, refs=refs, stem="scene", project=project)
     except klein_workflow.KleinError as e:
         return f"Scene generation failed: {e}"
     order = ", ".join(f"image {i} = {c}" for i, c in enumerate(characters_in_scene, 1))
@@ -758,7 +758,7 @@ def generate_expression(
     out_dir = os.path.join(OUTPUT_DIR, characters._slug(project), characters._slug(character), "expressions")
     try:
         raw = klein_workflow.generate(_klein_pose_text(entry, pose, prompt, words=words), out_dir,
-                                      832, 1216, seed=seed, refs=[ref], stem=f"body_{name}")
+                                      832, 1216, seed=seed, refs=[ref], stem=f"body_{name}", project=project)
     except klein_workflow.KleinError as e:
         return f"Expression failed: {e}"
     try:

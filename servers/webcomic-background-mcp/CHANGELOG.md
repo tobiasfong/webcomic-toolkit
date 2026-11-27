@@ -9,6 +9,16 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 > are tagged `webcomic-background-mcp@vX.Y.Z` there. v1.0.0–v1.6.0 were released from
 > the standalone (now archived) repo.
 
+## [3.1.0] — 2026-11-27 — a project's own style
+
+### Added
+
+- **Per-project style.** `klein.style_for(project)` reads `world/<project>/style.txt` (kept with
+  that project's gitignored world bible); without one the house manhwa `STYLE` applies, so
+  existing projects are unchanged. `generate()` and `edit()` take `project=`, and every tool
+  passes its project through. Mirrors the character server, so a project's plates and figures
+  share one look.
+
 ## [3.0.0] — 2026-10-17
 
 **FLUX 3 Image Klein replaces FLUX.1-dev. FLUX.1 has been removed, with its
