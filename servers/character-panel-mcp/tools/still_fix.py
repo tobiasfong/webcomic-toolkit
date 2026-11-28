@@ -291,7 +291,45 @@ def shrink_feature(image_path: str, out_path: str, box, core, factor: float, cen
 
 
 def mirror_region(image_path: str, out_path: str, zone, base_rows, tip_rows, skin_sat: float = 0.40,
-                  skin_val: float = 0.78) -> dict:
+                  skin_val: float = 0.78, start_row: int | None = None, shift=(0, 0), supersample: int = 4) -> dict:
+    """See _mirror_region. Runs at `supersample`x and scales back: a reflection across a tilted line rebuilds
+    every pixel from its neighbors, and at 1x that left a hand visibly softer than the picture around it (the
+    author: "All 3 are smeared"). start_row: rows above it are left exactly as drawn (the wrist and forearm),
+    so the forearm's edge stays in line -- mirroring the top of the wrist too left a pale step there.
+    shift: (dx, dy) to move the mirrored hand, e.g. (3, 0) when it sits a little too far left."""
+    s = max(1, int(supersample))
+    src = _rgb(image_path)
+    x0, y0, x1, y1 = [int(v) for v in zone]
+    m = 24
+    cx0, cy0 = max(0, x0 - m), max(0, y0 - m)
+    cx1, cy1 = min(src.width, x1 + m), min(src.height, y1 + m)
+    crop = src.crop((cx0, cy0, cx1, cy1))
+    big = crop.resize((crop.width * s, crop.height * s), Image.LANCZOS)
+    tmp_in = out_path + ".ss_in.png"
+    tmp_out = out_path + ".ss_out.png"
+    big.save(tmp_in)
+
+    def up(v, o):
+        return (v - o) * s
+
+    r = _mirror_region(tmp_in, tmp_out, (up(x0, cx0), up(y0, cy0), up(x1, cx0), up(y1, cy0)),
+                       (up(base_rows[0], cy0), up(base_rows[1], cy0)), (up(tip_rows[0], cy0), up(tip_rows[1], cy0)),
+                       skin_sat, skin_val, None if start_row is None else up(start_row, cy0),
+                       (shift[0] * s, shift[1] * s), unit=s)
+    small = Image.open(tmp_out).convert("RGB").resize(crop.size, Image.LANCZOS)
+    out = src.copy()
+    out.paste(small, (cx0, cy0))
+    out.save(out_path)
+    for t in (tmp_in, tmp_out):
+        os.remove(t)
+    r["path"] = out_path
+    r["base"] = [round(r["base"][0] / s + cx0, 1), round(r["base"][1] / s + cy0, 1)]
+    r["tip"] = [round(r["tip"][0] / s + cx0, 1), round(r["tip"][1] / s + cy0, 1)]
+    return r
+
+
+def _mirror_region(image_path: str, out_path: str, zone, base_rows, tip_rows, skin_sat: float = 0.40,
+                   skin_val: float = 0.78, start_row: int | None = None, shift=(0, 0), unit: int = 1) -> dict:
     """Mirror a hand (or any limb end) in place, ACROSS ITS OWN LENGTH: the line from the middle of its base
     (`base_rows`, the rows just above the cuff) to the middle of its tip (`tip_rows`). The thumb changes side
     while the wrist stays on the cuff and the hand keeps its direction. This is the fix for a left hand drawn
@@ -318,8 +356,9 @@ def mirror_region(image_path: str, out_path: str, zone, base_rows, tip_rows, ski
     skin &= zm
     if not skin.any():
         raise ValueError("no skin found in the zone; adjust skin_sat / skin_val")
-    hand = cv2.morphologyEx(cv2.dilate(skin.astype(np.uint8), np.ones((7, 7), np.uint8)), cv2.MORPH_CLOSE,
-                            np.ones((5, 5), np.uint8))
+    k7, k5, k3 = 7 * unit, 5 * unit, 3 * unit        # sizes in 1x pixels: the outline comes with the skin
+    hand = cv2.morphologyEx(cv2.dilate(skin.astype(np.uint8), np.ones((k7, k7), np.uint8)), cv2.MORPH_CLOSE,
+                            np.ones((k5, k5), np.uint8))
     cnts, _ = cv2.findContours(hand, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     hand = np.zeros((H, W), np.uint8)
     cv2.drawContours(hand, [max(cnts, key=cv2.contourArea)], -1, 1, thickness=-1)
@@ -335,16 +374,21 @@ def mirror_region(image_path: str, out_path: str, zone, base_rows, tip_rows, ski
     u = (q - p) / np.linalg.norm(q - p)
     R = 2 * np.outer(u, u) - np.eye(2)                      # reflection across the line through p along u
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    src = np.stack([xx - p[0], yy - p[1]], -1) @ R.T + p    # a reflection is its own inverse
+    dx, dy = shift
+    src = np.stack([xx - dx - p[0], yy - dy - p[1]], -1) @ R.T + p    # a reflection is its own inverse
     mx, my = src[..., 0].astype(np.float32), src[..., 1].astype(np.float32)
-    fl = cv2.remap(im, mx, my, cv2.INTER_CUBIC)
+    if start_row is not None:              # rows above stay as drawn: lift only the hand below them
+        hand[:int(start_row)] = False
+    fl = cv2.remap(im, mx, my, cv2.INTER_LANCZOS4)
     fm = cv2.remap(hand.astype(np.float32), mx, my, cv2.INTER_LINEAR)
     fm[y1:] = 0
+    if start_row is not None:
+        fm[:int(start_row)] = 0
     bare = (hand & (fm < 0.5)).astype(np.uint8)
-    wall = cv2.inpaint(im, cv2.dilate(bare, np.ones((3, 3), np.uint8)) | (hand & (fm >= 0.5)).astype(np.uint8),
-                       7, cv2.INPAINT_TELEA)
+    wall = cv2.inpaint(im, cv2.dilate(bare, np.ones((k3, k3), np.uint8)) | (hand & (fm >= 0.5)).astype(np.uint8),
+                       7 * unit, cv2.INPAINT_TELEA)
     base = np.where(hand[..., None], wall, im).astype(np.float32)
-    fm = cv2.GaussianBlur(fm, (3, 3), 0.6)
+    fm = cv2.GaussianBlur(fm, (0, 0), 0.6 * unit)
     out = base * (1 - fm[..., None]) + fl.astype(np.float32) * fm[..., None]
     Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).save(out_path)
     return {"path": out_path, "base": p.round(1).tolist(), "tip": q.round(1).tolist(),

@@ -1438,15 +1438,21 @@ def shrink_feature(image_path: str, out_path: str, box: list[int], core: list[in
 
 @mcp.tool()
 def mirror_hand(image_path: str, out_path: str, zone: list[int], base_rows: list[int],
-                tip_rows: list[int]) -> dict:
+                tip_rows: list[int], start_row: int | None = None, shift: list[int] | None = None) -> dict:
     """Turn a hand drawn as the wrong one (a left where a right should be) by mirroring THE HAND ITSELF across
     its own length, wrist to fingertips -- the author's fix. Then fix_box the WRIST only, so it joins the cuff.
 
     zone: [x0, y0, x1, y1] around the hand down to the cuff. base_rows: [y0, y1], the rows just above the cuff
     (the mirror line starts at the middle of the skin there). tip_rows: [y0, y1] across the fingertips.
     Mirroring the whole picture does nothing for this, and neither does asking Klein for the other hand.
+    start_row: rows above it stay exactly as drawn -- set it just below the wrist, so the forearm's edge stays in
+        line (mirroring the top of the wrist too left a pale step there).
+    shift: [dx, dy] to move the mirrored hand. Small: the mirror itself moves the hand's middle by a pixel or so,
+        and 3 px on top of that read as "far too much"; 1 px was right.
+    Runs at 4x and scales back, so the hand stays as crisp as the picture -- at 1x the reflection smeared it.
     """
-    return fix.mirror_region(image_path, out_path, zone, tuple(base_rows), tuple(tip_rows))
+    return fix.mirror_region(image_path, out_path, zone, tuple(base_rows), tuple(tip_rows), start_row=start_row,
+                             shift=tuple(shift or (0, 0)))
 
 
 @mcp.tool()
