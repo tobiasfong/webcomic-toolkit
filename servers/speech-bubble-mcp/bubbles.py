@@ -60,6 +60,8 @@ class Style:
     uppercase: bool = False
     vertical_ja: bool = True
     reading: str = "ltr"             # ltr for English, rtl for manga order
+    thought_style: str = "cloud"     # cloud: bumps and a trail of dots; flash: manga inner-monologue balloon,
+                                     # a white body ringed with radiating lines and no tail
     fonts: dict = field(default_factory=dict)
 
     @classmethod
@@ -165,6 +167,8 @@ def measure(bubble: dict, lang: str, frame: tuple[int, int], style: Style) -> Bo
         if best is None or key < best[0]:
             best = (key, lay, hw, hh)
     _, lay, hw, hh = best
+    if kind == "thought" and style.thought_style == "flash":
+        kind = "flash"
     return Body(kind, lang, "rect" if kind == "caption" else "ellipse",
                 hw, hh, lay, path, px, text)
 
@@ -416,6 +420,9 @@ def primitives(p: Placed, rng: random.Random):
             tp = _tail_poly(p, a * 1.1, bb * 1.1, sharp=True)
             if tp:
                 prims.append(("poly", tp))
+    elif b.kind == "flash":
+        # The body only; its radiating lines are drawn by _flash_lines, outside the fill/outline masks.
+        prims.append(("ellipse", cx, cy, a * 1.04, bb * 1.04))
     else:  # speech, whisper
         prims.append(("ellipse", cx, cy, a, bb))
         if p.tail is not None:
@@ -459,6 +466,32 @@ def _draw_prims(d: ImageDraw.ImageDraw, prims, ox, oy, grow):
                     d.ellipse([x - g, y - g, x + g, y + g], fill=255)
 
 
+FLASH_REACH = (1.1, 2.6)     # how far the flash lines run past the body, in type sizes (shortest, longest)
+
+
+def _flash_lines(d: ImageDraw.ImageDraw, p: Placed, ox, oy, rng: random.Random):
+    """The manga inner-monologue balloon's ring: many thin tapered strokes radiating from just inside the body's
+    edge (the white body covers their roots), each its own length, so the outer edge reads as a burst."""
+    b = p.body
+    fs = b.font_px
+    a, bb_ = b.hw * 1.04, b.hh * 1.04
+    per = math.pi * (3 * (a + bb_) - math.sqrt((3 * a + bb_) * (a + 3 * bb_)))
+    n = max(48, int(per / (fs * 0.16)))
+    for i in range(n):
+        t = 2 * math.pi * (i + rng.uniform(-0.35, 0.35)) / n
+        ex, ey = a * math.cos(t), bb_ * math.sin(t)
+        norm = math.hypot(ex / a ** 2, ey / bb_ ** 2) or 1.0
+        nx, ny = (ex / a ** 2) / norm, (ey / bb_ ** 2) / norm       # outward normal of the ellipse
+        r0 = -fs * 0.15
+        r1 = fs * rng.uniform(*FLASH_REACH) * (0.55 if rng.random() < 0.3 else 1.0)
+        half = fs * rng.uniform(0.035, 0.06)
+        px_, py_ = -ny, nx
+        bx, by = p.cx + ex + nx * r0, p.cy + ey + ny * r0
+        tx, ty = p.cx + ex + nx * r1, p.cy + ey + ny * r1
+        pts = [(bx + px_ * half, by + py_ * half), (tx, ty), (bx - px_ * half, by - py_ * half)]
+        d.polygon([((x - ox) * SS, (y - oy) * SS) for x, y in pts], fill=255)
+
+
 def draw(p: Placed, style: Style, seed=0):
     """Render one bubble to an RGBA sprite. Returns (sprite, x0, y0) with the
     sprite's top-left corner in frame pixels."""
@@ -467,7 +500,7 @@ def draw(p: Placed, style: Style, seed=0):
     fs = p.body.font_px
     stroke = max(1.5, fs * style.stroke_scale)
     xs0, ys0, xs1, ys1 = zip(*[_prim_bounds(pr) for pr in prims])
-    m = stroke + 3
+    m = stroke + 3 + (fs * FLASH_REACH[1] if p.body.kind == "flash" else 0)
     x0, y0 = math.floor(min(xs0) - m), math.floor(min(ys0) - m)
     x1, y1 = math.ceil(max(xs1) + m), math.ceil(max(ys1) + m)
     w, h = (x1 - x0) * SS, (y1 - y0) * SS
@@ -488,6 +521,12 @@ def draw(p: Placed, style: Style, seed=0):
         gaps = (np.floor((ang + math.pi) * rmean / dash) % 2) == 1
         ring = (sa > 0) & (fa < 1)
         sa = np.where(ring & gaps, fa, sa)
+
+    if p.body.kind == "flash":
+        # No outline: the white body sits on a ring of radiating lines, which show only outside it.
+        lines = Image.new("L", (w, h), 0)
+        _flash_lines(ImageDraw.Draw(lines), p, x0, y0, rng)
+        sa = np.maximum(np.asarray(lines, dtype=np.float32) / 255.0, fa)
 
     fill = style.caption_fill if p.body.kind == "caption" else style.fill
     txt = style.caption_text if p.body.kind == "caption" else style.text

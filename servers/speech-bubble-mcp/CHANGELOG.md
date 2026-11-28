@@ -1,5 +1,36 @@
 # Changelog — speech-bubble-mcp
 
+## v0.2.0 — 2026-11-29
+
+Lettering a whole episode: 87 shots, 127 bubbles.
+
+### Added
+
+- **The layout page** (`layout_server.py`, `layout_page.html`). Every shot on
+  one local page, on the frame its bubbles are held on, lettered by the
+  encode's own code. Drag to move, drag the right-edge bar to resize (the text
+  re-wraps), drag the dot to aim the tail; each drop re-renders and saves. Made
+  because the first preview put a bubble over a speaker's face: auto-placement
+  looks for calm art, and a face can be calm art. One shot renders in about
+  0.35 s at preview size.
+- **Flash thought balloons.** `set_project_style(thought_style="flash")` draws a
+  thought as the manga inner-monologue balloon: a white body with no outline,
+  ringed with thin tapered lines of uneven length radiating outward, and no
+  tail. The cloud with a trail of dots stays the default.
+
+### Learned
+
+- **A held last frame shows what motion hides.** Lettering holds each shot's
+  last frame for the rest of its reading time, often several seconds. On one
+  episode, thirteen shots' final frames from the video model were torn (faces and
+  hands smeared) and none had been noticed in motion. The author found them on
+  the layout page, a shot at a time as stills, faster than in the video or on
+  a frame sheet. A pixel-difference check could not tell a tear from ordinary
+  movement.
+- **Running `letter_video` as a script is fast; one call through the MCP
+  connection stalled for 23 minutes** on a preview the same function renders
+  in 2.5 s directly. For a batch, import `server` and call it in Python.
+
 ## v0.1.0 — 2026-11-27
 
 First build. Letters stills and video shots; no GPU, no network.

@@ -1,0 +1,84 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Bubble layout</title>
+<style>
+:root{--bg:#f6f5f3;--card:#fff;--ink:#1d1c1a;--mute:#6b6862;--line:#e2dfda;--ok:#2f7d4f;--accent:#3a5bd9}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#21201e;--ink:#ecebe8;--mute:#a19d96;--line:#34322f;--ok:#5fbf86;--accent:#8aa2ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header b{font-size:17px}.hint{color:var(--mute);font-size:13px}label{color:var(--mute);font-size:13px}
+main{padding:16px;max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;user-select:none;touch-action:none}
+.stage img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.box{position:absolute;border:2px dashed rgba(58,91,217,.0);border-radius:8px;cursor:move}
+.stage:hover .box{border-color:rgba(58,91,217,.75)}
+.box.drag{border-color:var(--accent);border-style:solid;background:rgba(58,91,217,.08)}
+.grip{position:absolute;right:-7px;top:50%;width:12px;height:34px;margin-top:-17px;border-radius:6px;background:var(--accent);cursor:ew-resize;opacity:0}
+.stage:hover .grip{opacity:.9}
+.tail{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#e0457b;border:2px solid #fff;cursor:crosshair;opacity:0;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.stage:hover .tail{opacity:.95}
+.ghost{position:absolute;border:2px solid var(--accent);border-radius:8px;pointer-events:none;background:rgba(58,91,217,.12)}
+.busy{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:2px 8px;border-radius:99px;display:none}
+.body{padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.top{display:flex;justify-content:space-between;align-items:center}.no{font-weight:700}.saved{font-size:12px;color:var(--mute)}
+.script{margin:0;padding-left:18px;font-size:13px;color:var(--mute)}
+.err{color:#c0392b;font-size:12px}
+</style></head><body>
+<header><b id="title">Bubble layout</b>
+<span class="hint">Drag a bubble to move it · drag the blue bar on its right edge to resize · drag the pink dot to aim the tail. Each change saves.</span>
+<label><input type="checkbox" id="only"> only shots with speech</label></header>
+<main id="main"></main>
+<script>
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let state=null;const only=document.getElementById('only');
+try{only.checked=localStorage.getItem('only')==='1'}catch(e){}
+only.onchange=()=>{try{localStorage.setItem('only',only.checked?'1':'0')}catch(e){};draw()};
+async function load(){state=await (await fetch('/state')).json();document.getElementById('title').textContent=state.project+' · bubble layout';draw()}
+function draw(){
+  const main=document.getElementById('main');main.innerHTML='';
+  for(const s of state.shots){
+    if(!s.n)continue;
+    if(only.checked&&!s.script.some(l=>!/^[^:]*caption/i.test(l)))continue;
+    const c=document.createElement('div');c.className='card';c.dataset.id=s.id;
+    c.innerHTML=`<div class="stage"><div class="busy">rendering…</div></div><div class="body"><div class="top"><span class="no">Shot ${esc(s.id)}</span><span class="saved"></span></div><ul class="script">${s.script.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><div class="err"></div></div>`;
+    main.appendChild(c);io.observe(c)}
+}
+const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting&&!e.target.dataset.loaded){e.target.dataset.loaded=1;fetchShot(e.target)}},{rootMargin:'600px'});
+async function fetchShot(card){busy(card,true);try{const r=await fetch('/render/'+card.dataset.id);const d=await r.json();if(!r.ok)throw d.error;paint(card,d)}catch(e){card.querySelector('.err').textContent='Could not render: '+e}busy(card,false)}
+function busy(card,on){card.querySelector('.busy').style.display=on?'block':'none'}
+function paint(card,d){
+  const st=card.querySelector('.stage');st.querySelectorAll('img,.box,.tail').forEach(n=>n.remove());
+  const img=new Image();img.src=d.image;st.prepend(img);
+  for(const b of d.boxes){
+    const [x0,y0,x1,y1]=b.box;const el=document.createElement('div');el.className='box';
+    Object.assign(el.style,{left:x0*100+'%',top:y0*100+'%',width:(x1-x0)*100+'%',height:(y1-y0)*100+'%'});
+    el.title=b.lines.join(' ');const g=document.createElement('div');g.className='grip';el.appendChild(g);st.appendChild(el);
+    dragBox(card,st,el,g,b);
+    if(b.tail){const t=document.createElement('div');t.className='tail';Object.assign(t.style,{left:b.tail[0]*100+'%',top:b.tail[1]*100+'%'});st.appendChild(t);dragTail(card,st,t,b)}
+  }
+}
+function frac(st,e){const r=st.getBoundingClientRect();return [Math.min(1.1,Math.max(-.1,(e.clientX-r.left)/r.width)),Math.min(1.1,Math.max(-.1,(e.clientY-r.top)/r.height))]}
+function dragBox(card,st,el,grip,b){
+  el.addEventListener('pointerdown',e=>{
+    const resizing=e.target===grip;e.preventDefault();el.setPointerCapture(e.pointerId);el.classList.add('drag');
+    const start=frac(st,e),[x0,y0,x1,y1]=b.box,cx=(x0+x1)/2,cy=(y0+y1)/2;let at=[cx,cy],w=x1-x0;
+    const move=ev=>{const p=frac(st,ev);
+      if(resizing){w=Math.max(.06,2*(p[0]-cx));el.style.left=(cx-w/2)*100+'%';el.style.width=w*100+'%'}
+      else{at=[cx+p[0]-start[0],cy+p[1]-start[1]];el.style.left=(at[0]-(x1-x0)/2)*100+'%';el.style.top=(at[1]-(y1-y0)/2)*100+'%'}};
+    const up=async ev=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',up);el.classList.remove('drag');
+      const p=frac(st,ev);if(Math.abs(p[0]-start[0])<.003&&Math.abs(p[1]-start[1])<.003)return;
+      // the text-fitting width is narrower than the drawn body; scale the asked width by the same ratio
+      const body={shot:card.dataset.id,id:b.id};if(resizing)body.max_width=w*(b.max_width/(x1-x0));else body.at=at;await send(card,body)};
+    el.addEventListener('pointermove',move);el.addEventListener('pointerup',up)})
+}
+function dragTail(card,st,t,b){
+  t.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();t.setPointerCapture(e.pointerId);
+    const move=ev=>{const p=frac(st,ev);t.style.left=p[0]*100+'%';t.style.top=p[1]*100+'%'};
+    const up=async ev=>{t.removeEventListener('pointermove',move);t.removeEventListener('pointerup',up);await send(card,{shot:card.dataset.id,id:b.id,tail:frac(st,ev)})};
+    t.addEventListener('pointermove',move);t.addEventListener('pointerup',up)})
+}
+async function send(card,body){busy(card,true);const s=card.querySelector('.saved');s.textContent='saving…';
+  try{const r=await fetch('/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw d.error;paint(card,d);s.textContent='Saved ✓';card.querySelector('.err').textContent=''}
+  catch(e){s.textContent='Not saved';card.querySelector('.err').textContent='That did not go through: '+e}busy(card,false)}
+load();
+</script></body></html>

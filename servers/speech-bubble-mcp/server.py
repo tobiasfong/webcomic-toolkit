@@ -59,7 +59,7 @@ mcp = FastMCP("speech-bubble")
 
 STYLE_KEYS = ("language", "fonts", "font_scale", "uppercase", "vertical_ja", "reading",
               "max_width", "fill", "stroke", "text", "caption_fill", "caption_text",
-              "line_spacing", "pad_scale", "stroke_scale")
+              "line_spacing", "pad_scale", "stroke_scale", "thought_style")
 
 
 def _style(project: str) -> tuple[bb.Style, str]:
@@ -111,7 +111,7 @@ def set_project_style(project: str, language: str | None = None,
                       fonts: dict | None = None, text_size: float | None = None,
                       uppercase: bool | None = None, vertical_ja: bool | None = None,
                       reading: str | None = None, max_width: float | None = None,
-                      colors: dict | None = None) -> dict:
+                      colors: dict | None = None, thought_style: str | None = None) -> dict:
     """Set a project's lettering style. Every argument is optional; only what
     you pass changes.
 
@@ -126,8 +126,13 @@ def set_project_style(project: str, language: str | None = None,
     max_width   widest a bubble may be, fraction of frame width (default 0.42)
     colors      {"fill": [r,g,b], "stroke": ..., "text": ..., "caption_fill": ...,
                  "caption_text": ...}
+    thought_style  "cloud" (bumps and a trail of dots, the default) or "flash" (the
+                manga inner-monologue balloon: a white body ringed with radiating
+                lines, no tail)
     """
-    changes = {"language": language, "fonts": fonts, "font_scale": text_size,
+    if thought_style not in (None, "cloud", "flash"):
+        raise ValueError("thought_style is 'cloud' or 'flash'.")
+    changes = {"thought_style": thought_style, "language": language, "fonts": fonts, "font_scale": text_size,
                "uppercase": uppercase, "vertical_ja": vertical_ja, "reading": reading,
                "max_width": max_width}
     for k, v in (colors or {}).items():

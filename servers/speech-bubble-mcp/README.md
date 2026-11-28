@@ -41,7 +41,7 @@ language, and where it writes.
 
 | tool | what it does |
 |---|---|
-| `set_project_style` | one project's fonts, type size, colors, uppercase, vertical Japanese, reading order |
+| `set_project_style` | one project's fonts, type size, colors, uppercase, vertical Japanese, reading order, thought style |
 | `get_project_style` | the saved and the effective style |
 | `parse_script` | `NAME: line`, `NAME (thought): line`, `CAPTION: line` script -> bubble entries, words untouched |
 | `fit_text` | the line breaks and size a line would get, without drawing -- checks a translation fits |
@@ -49,6 +49,33 @@ language, and where it writes.
 | `letter_video` | animates bubbles over a clip or a still; `preview_at` renders single frames first |
 | `list_lettering`, `get_lettering` | saved specs; re-render one in another language by name |
 | `check_status` | ffmpeg, fonts, output folders |
+
+## Placing bubbles by hand: the layout page
+
+Auto-placement cannot tell a face from calm art, and a bubble over a face is the
+first thing an author rejects. For a whole episode, `layout_server.py` puts every
+shot on one local page, each on the frame its bubbles are held on, lettered by
+the same drawing code the encode uses:
+
+- drag a bubble to move it (`at`)
+- drag the bar on its right edge to resize it; the text re-wraps (`max_width`)
+- drag the dot to aim its tail (`tail`)
+
+Every drop re-renders that shot and saves to the layout file at once. Words are
+never edited on the page.
+
+```
+python layout_server.py <layout.json> [port]      # http://127.0.0.1:8766/
+```
+
+The layout file is `{"project", "lang", "shots": [{"id", "frame", "script",
+"bubbles": [...]}]}`, with `frame` the path of that shot's hold frame. Build it
+with recommended placements (below each speaker, captions top-left), let the
+author drag, then letter each shot from it with `letter_video`.
+
+The page doubles as a frame check: a shot's last frame is held on screen for
+seconds once lettered, and a torn final frame from a video model, invisible in
+motion, is plain as a still. A replaced hold frame shows on the next reload.
 
 ## A bubble
 
@@ -61,7 +88,10 @@ language, and where it writes.
  "start": 1.2, "in": "fade"}
 ```
 
-- `kind`: `speech`, `thought`, `caption`, `shout`, `whisper`.
+- `kind`: `speech`, `thought`, `caption`, `shout`, `whisper`. A project's
+  `thought_style` draws thoughts as a `cloud` (bumps and a trail of dots, the
+  default) or a manga `flash` (a white body ringed with radiating lines, no
+  outline and no tail).
 - `at`: the bubble's center as fractions of the frame, or a name (`top-left`,
   `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`,
   `bottom-right`). Omit it to auto-place on calm art near the speaker.
