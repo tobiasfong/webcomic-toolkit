@@ -1,109 +1,90 @@
-"""A local review page for an episode file (see episode.py): every frame on one page, grouped by section, with
-the script lines it carries and the author's staging line. Approve picks a render and copies it to
-approved/pNN.png; Reroll queues a fresh seed, which a worker thread renders one at a time (ComfyUI is serial)
-while the page refreshes itself. Notes are saved with the frame, for edits that need a person (box edits).
+"""
+tools/review_server.py — the local review page for an episode of stills (episode.py).
+
+Every picture on one page, grouped by section, with the script lines it carries and the author's staging line.
+  * Approve picks a version and copies it to approved/pNN.png; the card then shows only that picture.
+  * Reroll queues a fresh seed for a worker that renders one at a time (ComfyUI is serial). A clicked reroll goes
+    to the FRONT of the line: the author is waiting on that card, nobody is waiting on the rest.
+  * A reroll asked for while the author's note is not yet applied is HELD for Claude to apply it first.
+  * Notes save as he types; "Needs a fix" keeps the picture and asks for a repair, said in the note.
+  * Claude's own check shows on each card ("✓ Claude checked it", what was fixed).
 
     python tools/review_server.py <episode.json> [port]     -> http://127.0.0.1:<port>/   (default 8765)
 
-Listens on 127.0.0.1 only. Serves images from the episode folder and nowhere else.
+Started by the server's open_review tool, DETACHED and windowless, so it outlives the MCP process and never
+puts a console window over the author's work. Listens on 127.0.0.1 only and serves images from the episode
+folder and nowhere else.
 """
+from __future__ import annotations
+
+import collections
+import importlib
 import json
 import mimetypes
 import os
-import queue
 import sys
 import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import episode  # noqa: E402
 
-PATH = os.path.abspath(sys.argv[1])
+PATH = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ""
 EP_DIR = os.path.dirname(PATH)
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8765
-JOBS: "queue.Queue[int]" = queue.Queue()
+PAGE_FILE = os.path.join(HERE, "review_page.html")       # re-read per load, so page edits need no restart
 ERRORS: dict[int, str] = {}
+QUEUE: "collections.deque[int]" = collections.deque()
+CURRENT: list[int] = []          # the picture the worker is rendering right now
+AGAIN: set[int] = set()           # asked for again while it was rendering: queue it once that render ends
+WAKE = threading.Condition()
 
 
-def worker():
+def enqueue(no: int, front: bool = False) -> None:
+    with WAKE:
+        if no in CURRENT:
+            AGAIN.add(no)
+            return
+        if no in QUEUE:
+            QUEUE.remove(no)
+        (QUEUE.appendleft if front else QUEUE.append)(no)
+        WAKE.notify()
+
+
+def worker() -> None:
     while True:
-        no = JOBS.get()
+        with WAKE:
+            while not QUEUE:
+                WAKE.wait()
+            no = QUEUE.popleft()
+            CURRENT[:] = [no]
         try:
+            importlib.reload(episode)      # prompt-building changes take effect without restarting the page
             episode.render(PATH, no)
             ERRORS.pop(no, None)
-        except Exception as e:  # keep the worker alive; show the failure on the card
+        except Exception as e:             # keep the worker alive; show the failure on the card
             ERRORS[no] = f"{type(e).__name__}: {e}"
             traceback.print_exc()
         finally:
-            JOBS.task_done()
+            with WAKE:
+                CURRENT[:] = []
+                if no in AGAIN:
+                    AGAIN.discard(no)
+                    QUEUE.appendleft(no)
+                    WAKE.notify()
 
 
-PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Frame review</title>
-<style>
-:root{--bg:#f6f5f3;--card:#fff;--ink:#1d1c1a;--mute:#6b6862;--line:#e2dfda;--ok:#2f7d4f;--warn:#b26a00;--accent:#3a5bd9}
-@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#21201e;--ink:#ecebe8;--mute:#a19d96;--line:#34322f;--ok:#5fbf86;--warn:#e0a040;--accent:#8aa2ff}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
-header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-header b{font-size:17px}.counts{color:var(--mute)}label{color:var(--mute)}
-main{padding:16px;max-width:1500px;margin:0 auto}h2{margin:28px 0 10px;font-size:16px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
-.card img.main{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;display:block;cursor:zoom-in}
-.ph{aspect-ratio:16/9;display:grid;place-items:center;color:var(--mute);background:var(--line)}
-.body{padding:10px 12px;display:flex;flex-direction:column;gap:6px}
-.top{display:flex;justify-content:space-between;align-items:center}.no{font-weight:700}
-.st{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
-.st.approved{color:var(--ok);border-color:var(--ok)}.st.review{color:var(--accent);border-color:var(--accent)}
-.st.rendering,.st.queued,.st.reroll{color:var(--warn);border-color:var(--warn)}
-.script{margin:0;padding-left:18px;font-size:14px}.staging{color:var(--mute);font-size:13px;font-style:italic}
-.thumbs{display:flex;gap:6px;flex-wrap:wrap}.thumbs img{height:46px;border-radius:4px;border:2px solid transparent;cursor:pointer}
-.thumbs img.sel{border-color:var(--accent)}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button{font:inherit;padding:6px 12px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
-button.ok{background:var(--ok);border-color:var(--ok);color:#fff}textarea{width:100%;font:inherit;font-size:13px;min-height:2.4em;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-.err{color:#c0392b;font-size:12px}#zoom{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;place-items:center;z-index:9}#zoom img{max-width:98vw;max-height:96vh}
-</style></head><body>
-<header><b id="title">Frame review</b><span class="counts" id="counts"></span>
-<label><input type="checkbox" id="only"> only frames waiting for me</label></header>
-<main id="main"></main><div id="zoom" onclick="this.style.display='none'"><img></div>
-<script>
-let state=null, sel={};
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const only=document.getElementById('only');
-try{only.checked=localStorage.getItem('only')==='1'}catch(e){}
-only.onchange=()=>{try{localStorage.setItem('only',only.checked?'1':'0')}catch(e){};draw()};
-async function post(url,body){await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});await load()}
-async function load(){const r=await fetch('/state');state=await r.json();draw()}
-function draw(){
-  if(!state)return;const ep=state.episode;document.getElementById('title').textContent=(ep.project||'')+' '+(ep.episode||'')+' frame review';
-  const c={};ep.frames.forEach(f=>c[f.status]=(c[f.status]||0)+1);
-  document.getElementById('counts').textContent=Object.entries(c).map(([k,v])=>v+' '+k).join(' · ');
-  const notes={};document.querySelectorAll('textarea[data-no]').forEach(t=>{if(document.activeElement===t||t.dataset.dirty)notes[t.dataset.no]=t.value});
-  const main=document.getElementById('main');let html='';
-  for(const [sec,title] of Object.entries(ep.sections||{'':''})){
-    const fs=ep.frames.filter(f=>(f.section||'')===sec&&(!only.checked||['review','rendering','queued','reroll'].includes(f.status)));
-    if(!fs.length)continue;html+=`<h2>${esc(sec)} · ${esc(title)}</h2><div class="grid">`;
-    for(const f of fs){
-      const rs=f.renders||[];const i=sel[f.no]??rs.length-1;const cur=f.reuse?null:(f.status==='approved'&&f.approved&&sel[f.no]===undefined?f.approved:(rs[i]||{}).file);
-      const img=f.reuse?`<div class="ph">reuses picture ${f.reuse}</div>`:cur?`<img class="main" src="/img/${esc(cur)}?v=${rs.length}" onclick="zoom(this.src)">`:`<div class="ph">${esc(f.status)}</div>`;
-      const thumbs=rs.length>1?`<div class="thumbs">${rs.map((r,j)=>`<img src="/img/${esc(r.file)}" class="${j===i?'sel':''}" title="${esc(r.kind||'')} ${esc(r.seed||'')}" onclick="pick(${f.no},${j})">`).join('')}</div>`:'';
-      const busy=['rendering','queued'].includes(f.status);
-      html+=`<div class="card">${img}<div class="body"><div class="top"><span class="no">Picture ${f.no}</span><span class="st ${esc(f.status)}">${esc(f.status)}</span></div>
-      ${thumbs}<ul class="script">${(f.script||[]).map(l=>`<li>${esc(l)}</li>`).join('')}</ul><div class="staging">${esc(f.staging)}</div>
-      ${state.errors[f.no]?`<div class="err">${esc(state.errors[f.no])}</div>`:''}
-      ${f.reuse?'':`<div class="row"><button class="ok" ${rs.length&&!busy?'':'disabled'} onclick="post('/approve',{no:${f.no},index:${i}})">Approve this one</button>
-      <button ${busy?'disabled':''} onclick="post('/reroll',{no:${f.no}})">${rs.length?'Reroll':'Render'}</button></div>
-      <textarea data-no="${f.no}" placeholder="Note (what to fix)" oninput="this.dataset.dirty=1">${esc(notes[f.no]??f.notes??'')}</textarea>
-      <div class="row"><button onclick="saveNote(${f.no})">Save note</button></div>`}</div></div>`}
-    html+='</div>'}
-  main.innerHTML=html}
-function pick(no,j){sel[no]=j;draw()}
-function zoom(src){const z=document.getElementById('zoom');z.querySelector('img').src=src;z.style.display='grid'}
-async function saveNote(no){const t=document.querySelector(`textarea[data-no="${no}"]`);delete t.dataset.dirty;await post('/note',{no,note:t.value})}
-load();setInterval(()=>{if(!document.querySelector('textarea[data-dirty]')&&!document.activeElement.matches('textarea'))load()},4000);
-</script></body></html>"""
+def state() -> dict:
+    ep = episode.load(PATH)
+    for f in ep["frames"]:
+        for r in f.get("renders", []):
+            # the file's own time, so a picture saved again under the same name shows its new version (a fix
+            # overwritten in place once stayed invisible behind the browser's copy)
+            p = os.path.join(EP_DIR, r["file"])
+            r["v"] = int(os.path.getmtime(p)) if os.path.isfile(p) else 0
+    return {"episode": ep, "errors": ERRORS, "queue": list(QUEUE), "current": list(CURRENT), "path": PATH}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -121,9 +102,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path in ("/", "/index.html"):
-            return self._send(200, PAGE, "text/html; charset=utf-8")
+            with open(PAGE_FILE, encoding="utf-8") as f:
+                return self._send(200, f.read(), "text/html; charset=utf-8")
         if self.path == "/state":
-            return self._send(200, json.dumps({"episode": episode.load(PATH), "errors": ERRORS}))
+            return self._send(200, json.dumps(state()))
         if self.path.startswith("/img/"):
             rel = self.path[5:].split("?")[0]
             full = os.path.abspath(os.path.join(EP_DIR, rel))
@@ -134,24 +116,44 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, "not found", "text/plain")
 
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-        no = int(body.get("no", 0))
-        if self.path == "/approve":
-            episode.approve(PATH, no, int(body.get("index", -1)))
-        elif self.path == "/reroll":
-            episode.update(PATH, no, status="queued")
-            JOBS.put(no)
-        elif self.path == "/note":
-            episode.update(PATH, no, notes=str(body.get("note", "")))
-        else:
-            return self._send(404, "{}")
-        self._send(200, "{}")
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if self.path == "/queue":                  # from the MCP tool: render these, in this order
+                for no in body.get("nos", []):
+                    f = episode.frame(episode.load(PATH), int(no))
+                    if f.get("status") != "approved":
+                        episode.update(PATH, int(no), status="queued")
+                    enqueue(int(no), front=bool(body.get("front")))
+                return self._send(200, "{}")
+            no = int(body.get("no", 0))
+            if self.path == "/approve":
+                episode.approve(PATH, no, int(body.get("index", -1)))
+            elif self.path == "/reroll":
+                if episode.hold_reroll(PATH, no):
+                    return self._send(200, json.dumps({"held": True}))
+                if episode.frame(episode.load(PATH), no).get("status") != "approved":
+                    episode.update(PATH, no, status="queued")
+                enqueue(no, front=True)
+            elif self.path == "/fix":
+                episode.update(PATH, no, status="fix")
+            elif self.path == "/note":
+                episode.update(PATH, no, notes=str(body.get("note", "")), note_applied=False)
+            else:
+                return self._send(404, json.dumps({"error": "unknown action"}))
+            self._send(200, "{}")
+        except Exception as e:  # tell the page, never fail silently
+            traceback.print_exc()
+            self._send(500, json.dumps({"error": f"{type(e).__name__}: {e}"}))
 
 
 if __name__ == "__main__":
+    if not PATH or not os.path.isfile(PATH):
+        raise SystemExit(__doc__)
     for f in episode.load(PATH)["frames"]:          # resume anything left queued by a previous run
         if f.get("status") in ("queued", "rendering"):
-            JOBS.put(f["no"])
+            if f["status"] == "rendering":       # cut off by the restart; it waits in line again
+                episode.update(PATH, f["no"], status="queued")
+            enqueue(f["no"])
     threading.Thread(target=worker, daemon=True).start()
     print(f"review page: http://127.0.0.1:{PORT}/", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

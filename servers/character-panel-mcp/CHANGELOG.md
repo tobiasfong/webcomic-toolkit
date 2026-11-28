@@ -8,6 +8,37 @@ This server lives in the [`webcomic-toolkit`](https://github.com/tobiasfong/webc
 monorepo (`servers/character-panel-mcp`) alongside its sibling servers from day one;
 releases are tagged `character-panel-mcp@vX.Y.Z`.
 
+## [Unreleased] — episodes of stills, from script to approved pictures
+
+The first manga-video episode (87 stills) was reviewed on the 2.2.0 page and repaired by one-off scripts.
+What worked is now sixteen tools; what did not is written into each tool's description.
+
+### Added
+
+- **Episode tools**: `new_episode` (refuses any character not in the bible), `episode_status`,
+  `frame_prompt`, `set_frame` (a per-frame `desc` replaces a character's bible description -- the fix
+  when the bible's expression words beat the prompt), `open_review` (the page as a detached,
+  windowless process), `render_frames`, `check_frame` (Claude's check, shown on the card),
+  `attach_fix`, `approve_frame`.
+- **Fixing one part of a still** (`tools/still_fix.py`): `fix_box` (Klein redraw of a box in BFL's
+  edit-row format, wiped first, at 3x), `erase_background`, `take_author_edit`, `shrink_feature`,
+  `mirror_hand`, `zoom_grid`, `compare_versions`.
+- `klein_workflow.edit_rows()` — BFL's Remove + New rows, the format that made a box edit change
+  the box.
+- `tools/check_stills.py` — the episode store and the pixel repairs on drawn pictures, no GPU.
+
+### Changed
+
+- **A reroll waits for the author's note.** Asked for while his note is unapplied, it is held on the
+  page and refused by `render_frames` until the prompt carries the note.
+- The page reloads a picture by its file time: a fix saved under the same name once stayed invisible
+  behind the browser's copy.
+- Scenes can name their room (`room_word`) and their seated background people (`bg_lead`); the
+  defaults are generic ("room", "people seated at the tables").
+- `take_author_edit` takes only STRONG changes from a compressed copy and lists the weaker ones to
+  look at. On three of the author's edits it took exactly his edit; a smoothed average had listed
+  eleven areas of compression on a carved door and missed a one-finger erase.
+
 ## [2.2.0] — 2026-11-27 — a project's own style; episodes reviewed on one page
 
 A project drawn in soft modern anime could not use this server's tools: every render had
@@ -379,7 +410,7 @@ different ways, and it matters which one the notes describe:
 - **The depth-map p04 (superseded).** Both figures generated in ONE image off a
   VRM depth map. Real contact between the figures, and ground shadows drawn
   natively by FLUX. Reached final only after heavy hand repair: six-finger and
-  missing-thumb fixes, a costume pass, a hair recolour, and footwear that had to
+  missing-thumb fixes, a costume pass, a hair recolor, and footwear that had to
   be composited in from a separate render.
 - **The composite p04 (shipped).** Each figure generated solo from its own sheet,
   keyed with `tools/cutout.py`, placed on a FLUX background plate
@@ -617,7 +648,7 @@ No prompt or mask fixes that — the leg has to be posed clear of the arm line
 back at the depth render.
 
 ### Fixed — mask edges leave the old color behind
-A recolour masked to the skirt left maroon fringes along the top and left edges,
+A recolor masked to the skirt left maroon fringes along the top and left edges,
 where the feather faded out before reaching them. Feathered masks need to extend
 past the region being changed, not stop at its boundary.
 

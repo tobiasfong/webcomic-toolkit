@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Frame review</title>
+<style>
+:root{--bg:#f6f5f3;--card:#fff;--ink:#1d1c1a;--mute:#6b6862;--line:#e2dfda;--ok:#2f7d4f;--warn:#b26a00;--accent:#3a5bd9}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#21201e;--ink:#ecebe8;--mute:#a19d96;--line:#34322f;--ok:#5fbf86;--warn:#e0a040;--accent:#8aa2ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header b{font-size:17px}.counts{color:var(--mute)}label{color:var(--mute)}
+main{padding:16px;max-width:1500px;margin:0 auto}h2{margin:28px 0 10px;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.card img.main{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;display:block;cursor:zoom-in}
+.ph{aspect-ratio:16/9;display:grid;place-items:center;color:var(--mute);background:var(--line)}
+.body{padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.top{display:flex;justify-content:space-between;align-items:center}.no{font-weight:700}
+.st{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.st.approved{color:var(--ok);border-color:var(--ok)}.st.review{color:var(--accent);border-color:var(--accent)}
+.st.rendering,.st.queued,.st.reroll{color:var(--warn);border-color:var(--warn)}
+.st.fix{color:#b0459a;border-color:#b0459a}
+.qc{font-size:12px;padding:6px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--line)}.qc b{font-weight:600}
+.qc.pass b{color:var(--ok)}.qc.wait b{color:var(--warn)}.saved{font-size:12px;color:var(--mute);min-height:1.2em}
+.script{margin:0;padding-left:18px;font-size:14px}.staging{color:var(--mute);font-size:13px;font-style:italic}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap}.thumbs img{height:46px;border-radius:4px;border:2px solid transparent;cursor:pointer}
+.thumbs img.sel{border-color:var(--accent)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;padding:6px 12px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.ok{background:var(--ok);border-color:var(--ok);color:#fff}textarea{width:100%;font:inherit;font-size:13px;min-height:2.4em;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.err{color:#c0392b;font-size:12px}#zoom{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;place-items:center;z-index:9}#zoom img{max-width:98vw;max-height:96vh}
+</style></head><body>
+<header><b id="title">Frame review</b><span class="counts" id="counts"></span>
+<label><input type="checkbox" id="only"> only frames waiting for me</label>
+<label><input type="checkbox" id="checked"> only ones Claude has checked</label></header>
+<main id="main"></main><div id="zoom" onclick="this.style.display='none'"><img></div>
+<script>
+let state=null, sel={};
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const only=document.getElementById('only');const checked=document.getElementById('checked');
+try{checked.checked=localStorage.getItem('checked')==='1'}catch(e){}
+checked.onchange=()=>{try{localStorage.setItem('checked',checked.checked?'1':'0')}catch(e){};draw()};
+try{only.checked=localStorage.getItem('only')==='1'}catch(e){}
+only.onchange=()=>{try{localStorage.setItem('only',only.checked?'1':'0')}catch(e){};draw()};
+async function post(url,body){let msg=null,held=false;try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)msg=(await r.json().catch(()=>({}))).error||('HTTP '+r.status);else held=!!(await r.json().catch(()=>({}))).held}catch(e){msg=String(e)}if(msg)alert('That did not go through: '+msg);if(held)alert('Your note is waiting for Claude: the reroll will run once your note is applied to the prompt.');await load()}
+async function load(){const r=await fetch('/state');state=await r.json();draw()}
+function draw(){
+  if(!state)return;const ep=state.episode;document.getElementById('title').textContent=(ep.project||'')+' '+(ep.episode||'')+' frame review';
+  const c={};ep.frames.forEach(f=>c[f.status]=(c[f.status]||0)+1);
+  document.getElementById('counts').textContent=Object.entries(c).map(([k,v])=>v+' '+k).join(' · ');
+  const notes={};document.querySelectorAll('textarea[data-no]').forEach(t=>{if(document.activeElement===t||t.dataset.dirty)notes[t.dataset.no]=t.value});
+  const main=document.getElementById('main');let html='';
+  for(const [sec,title] of Object.entries(ep.sections||{'':''})){
+    const fs=ep.frames.filter(f=>(f.section||'')===sec&&(!only.checked||['review','rendering','queued','reroll','fix'].includes(f.status))&&(!checked.checked||f.status==='approved'||!f.qc||f.qc.state==='pass'));
+    if(!fs.length)continue;html+=`<h2>${esc(sec)} · ${esc(title)}</h2><div class="grid">`;
+    for(const f of fs){
+      const rs=f.renders||[];const i=sel[f.no]??rs.length-1;const cur=f.reuse?null:(f.status==='approved'&&f.approved&&sel[f.no]===undefined?f.approved:(rs[i]||{}).file);
+      const img=f.reuse?`<div class="ph">reuses picture ${f.reuse}</div>`:cur?`<img class="main" src="/img/${esc(cur)}?v=${(rs[i]||{}).v||rs.length}" onclick="zoom(this.src)">`:`<div class="ph">${esc(f.status)}</div>`;
+      const thumbs=rs.length>1?`<div class="thumbs">${rs.map((r,j)=>`<img src="/img/${esc(r.file)}?v=${r.v||0}" class="${j===i?'sel':''}" title="${esc(r.kind||'')} ${esc(r.seed||'')}" onclick="pick(${f.no},${j})">`).join('')}</div>`:'';
+      const busy=['rendering','queued'].includes(f.status);const done=f.status==='approved';
+      const ahead=f.status==='queued'?state.queue.indexOf(f.no):-1;
+      html+=`<div class="card">${img}<div class="body"><div class="top"><span class="no">Picture ${f.no}</span><span class="st ${esc(f.status)}">${esc(f.status==='fix'&&f.approved?'approved · fix asked':f.status)}</span></div>
+      ${f.reroll_after_note&&!f.note_applied?`<div class="qc wait"><b>Reroll waiting: Claude is applying your note first</b></div>`:''}
+      ${thumbs}${f.qc&&f.status!=='approved'?`<div class="qc ${f.qc.state==='pass'?'pass':'wait'}"><b>${f.qc.state==='pass'?'✓ Claude checked it':f.qc.state==='fixing'?'Claude is fixing it':f.qc.state==='fail'?'Claude found a problem':'Claude has not checked it yet'}</b>${(f.qc.fixes||[]).length?'<br>Fixed: '+f.qc.fixes.map(esc).join('; '):''}${f.qc.state!=='pass'&&(f.qc.issues||[]).length?'<br>Issue: '+esc(f.qc.issues[f.qc.issues.length-1]):''}</div>`:''}<ul class="script">${(f.script||[]).map(l=>`<li>${esc(l)}</li>`).join('')}</ul><div class="staging">${esc(f.staging)}</div>
+      ${state.errors[f.no]?`<div class="err">${esc(state.errors[f.no])}</div>`:''}
+      ${ahead>0?`<div class="staging">in line: ${ahead} ahead</div>`:ahead===0?`<div class="staging">next up</div>`:''}
+      ${f.reuse?'':`<div class="row">${done?`<span class="st approved">✓ Approved</span>
+      <button onclick="if(confirm('Reroll picture ${f.no}? It stays approved until you approve a new one.'))post('/reroll',{no:${f.no}})">Reroll anyway</button>
+      <button title="Keep it approved, but fix one part (a box edit). Say what in the note." onclick="fix(${f.no})">Needs a fix anyway</button>`:`<button class="ok" ${rs.length&&!busy?'':'disabled'} onclick="post('/approve',{no:${f.no},index:${i}})">Approve this one</button>
+      <button ${busy?'disabled':''} onclick="post('/reroll',{no:${f.no}})">${rs.length?'Reroll':'Render'}</button>
+      <button ${rs.length&&!busy?'':'disabled'} title="Keep this picture and fix one part of it (a box edit). Say what in the note." onclick="fix(${f.no})">Needs a fix</button>`}</div>
+      <textarea data-no="${f.no}" placeholder="Note: what to fix (saves as you type)" oninput="typed(${f.no},this)">${esc(notes[f.no]??f.notes??'')}</textarea>
+      <div class="saved" id="saved-${f.no}">${f.notes?'Saved ✓':''}</div>`}</div></div>`}
+    html+='</div>'}
+  main.innerHTML=html}
+function pick(no,j){sel[no]=j;draw()}
+function zoom(src){const z=document.getElementById('zoom');z.querySelector('img').src=src;z.style.display='grid'}
+const timers={};
+function typed(no,t){t.dataset.dirty=1;const s=document.getElementById('saved-'+no);if(s)s.textContent='typing…';clearTimeout(timers[no]);timers[no]=setTimeout(()=>saveNote(no),900)}
+async function saveNote(no){const t=document.querySelector(`textarea[data-no="${no}"]`);if(!t)return;const r=await fetch('/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({no,note:t.value})});
+  const s=document.getElementById('saved-'+no);if(r.ok){delete t.dataset.dirty;if(s)s.textContent='Saved ✓'}else if(s)s.textContent='Not saved, try again'}
+async function fix(no){const t=document.querySelector(`textarea[data-no="${no}"]`);if(!t||!t.value.trim()){alert('Write in the note what to fix first.');t&&t.focus();return}
+  await saveNote(no);await post('/fix',{no})}
+load();setInterval(()=>{if(!document.querySelector('textarea[data-dirty]')&&!document.activeElement.matches('textarea'))load()},4000);
+</script></body></html>

@@ -256,6 +256,23 @@ def generate(prompt: str, out_dir: str, width: int = 832, height: int = 1216,
     return _save(_submit(g, "10", timeout), out_dir, f"{stem}_{seed}")
 
 
+def edit_rows(old_box, new_box, old_desc: str, new_desc: str, width: int, height: int) -> list[dict]:
+    """BFL's EDIT rows (docs.bfl.ml/flux_3/flux3_image_bounding_boxes): a Remove row for what is in `old_box`
+    and a New row (`from: null`) for what goes in `new_box`, cited in the instruction as <old_1> and <new_1>.
+
+    layout() writes GENERATION rows ({id, desc, bbox}); those never say `from: null`, so in an edit Klein carries
+    the reference's content over -- why every box edit "copied" the old hand. Remove + New in the same box changed
+    a hand by 30.8, 10.1 and 36.9 of 255 against ~6-12 for every earlier format (AGENTS.md trap 5a).
+    Boxes are (x0, y0, x1, y1) in pixels of the reference; rows carry [top, left, bottom, right] on 0-1000.
+    """
+    def bb(b):
+        x0, y0, x1, y1 = b
+        return [round(y0 / height * 1000), round(x0 / width * 1000),
+                round(y1 / height * 1000), round(x1 / width * 1000)]
+    return [{"id": "old_1", "from": "ref_image_0", "src_bbox": bb(old_box), "tgt_bbox": None, "desc": old_desc},
+            {"id": "new_1", "from": None, "src_bbox": None, "tgt_bbox": bb(new_box), "desc": new_desc}]
+
+
 def edit_region(image_path: str, instruction: str, out_dir: str, box, seed: int | None = None,
                 feather: int = 14, pad: int = 24, erase: bool = False, timeout: int = 900) -> str:
     """Redraw one region of an existing image, leaving every other pixel as it was.

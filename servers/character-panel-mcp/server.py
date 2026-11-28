@@ -1174,6 +1174,296 @@ def touch_up(image_path: str, box: list[int], instruction: str = "", seed: int =
     return f"Touched up: {p}"
 
 
+# --------------------------------------------------------------------------- #
+# episodes of stills: script -> stills -> review page -> repairs -> approved
+# (tools/episode.py, tools/review_server.py, tools/still_fix.py; built on the first manga-video episode,
+# 2026-11-27/28. Moved here from the anime-production server the same day: stills are character
+# renders, and this server owns the bible and the rendering -- anime-production animates the result.)
+# --------------------------------------------------------------------------- #
+
+import json as _json
+import subprocess as _subprocess
+import time
+import urllib.request as _url
+
+from tools import episode as epi
+from tools import still_fix as fix
+
+_REVIEW_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "review_server.py")
+
+
+def _page(port: int, path: str = "/state", body: dict | None = None, timeout: float = 5.0):
+    req = _url.Request(f"http://127.0.0.1:{port}{path}",
+                       data=_json.dumps(body).encode() if body is not None else None,
+                       headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
+    with _url.urlopen(req, timeout=timeout) as r:
+        return _json.loads(r.read() or b"{}")
+
+
+@mcp.tool()
+def new_episode(project: str, episode: str, frames: list[dict], scenes: dict | None = None,
+                sections: dict | None = None, style: str = "", size: list[int] | None = None,
+                seed_base: int = 1, path: str | None = None) -> dict:
+    """Start an episode of STILLS from the author's script: one frame per picture.
+
+    Each frame: {"no", "section", "scene", "script": [his lines on this picture], "staging": "<his staging
+    line>", "chars": [bible ids, each given its bible picture as "image N"], "extras": [bible ids in words only],
+    "prompt": "<the scene sentence; {place} becomes the scene's place words>"}; optional "costumes", "desc",
+    "reuse" (another frame's number whose picture this one shows), "layout" ([{"desc", "box"}]).
+    scenes: {"<id>": {"place": "<words>", "costumes": {...}, "extras_lead": "..."}}; sections: {"A": "<title>"}.
+    style: the sentence appended to every prompt (the look the episode is drawn in).
+
+    Every character named must be in the bible (the repo's one rule: appearance is data, never typed from
+    memory) -- the call refuses otherwise. The file goes to this server's output,
+    <project>/<episode>/episode.json, unless `path` says otherwise; it is never overwritten.
+    scenes may also set "room_word" (what the place is called: "hall") and "bg_lead" ("{n} guests seated at
+    the round tables") for the sentence about background people.
+
+    Write each prompt the way AGENTS.md's CG recipe says: one plain sentence of the scene, the view a sprite is
+    NOT in (Klein copies a sprite's pose and face when asked for the same view), and every hand spelled out --
+    which hand, where, palm, fingers, thumb. Expressions as what the face DOES ("brows drawn together, lips
+    pressed tight"), never "not smiling" -- the negation summons the smile.
+    """
+    p = path or epi.default_path(project, episode)
+    ep = epi.create(p, project, episode, frames, scenes, sections, style, tuple(size or (1536, 864)), seed_base)
+    return {"path": p, "pictures": len(ep["frames"]),
+            "next": "open_review, then render_frames(...) a section at a time"}
+
+
+@mcp.tool()
+def episode_status(episode_path: str) -> dict:
+    """What needs doing on an episode: counts by status, the author's notes not yet applied (with whether he
+    asked for a reroll), pictures waiting for Claude's check, pictures Claude passed that wait for him, and
+    repairs in progress.
+
+    READ EVERY NOTE BEFORE ANY REROLL (his rule, after one that ignored his note). A note is applied when the
+    frame's prompt or descriptions carry it -- set_frame(..., note_applied=True) -- and a reroll he asked for
+    is held on the page until then.
+    """
+    return epi.summary(episode_path)
+
+
+@mcp.tool()
+def frame_prompt(episode_path: str, no: int) -> dict:
+    """The exact prompt and reference pictures a frame renders with -- check it before a reroll."""
+    ep = epi.load(episode_path)
+    f = epi.frame(ep, no)
+    return {"no": no, "prompt": epi.prompt_for(ep, f), "refs": epi.refs_for(episode_path, ep, f),
+            "notes": f.get("notes"), "note_applied": f.get("note_applied")}
+
+
+_FRAME_FIELDS = {"prompt", "desc", "chars", "extras", "costumes", "extras_lead", "layout", "staging", "script",
+                 "scene", "section", "reuse", "bg", "ref_top"}
+
+
+@mcp.tool()
+def set_frame(episode_path: str, no: int, fields: dict, note_applied: bool = False) -> dict:
+    """Change a frame: its prompt, per-frame character descriptions (`desc`), cast, costumes, layout boxes.
+
+    `desc` replaces a character's bible description for this frame only -- the fix when the bible's expression
+    words win over the prompt ("calm, composed", "a faintly smug smile" came back on frames that asked for
+    shock). Strip the expression words; keep hair, eyes and costume as the bible has them.
+    note_applied: True once the author's note on this frame is reflected in it. A reroll he asked for is held
+    until then; queue it with render_frames afterwards.
+    """
+    bad = set(fields) - _FRAME_FIELDS
+    if bad:
+        raise ValueError(f"unknown fields {sorted(bad)}; allowed: {sorted(_FRAME_FIELDS)}")
+    extra = {"note_applied": True, "reroll_after_note": False} if note_applied else {}
+    f = epi.update(episode_path, no, **fields, **extra)
+    probs = [p for p in epi.check_cast(epi.load(episode_path)) if p.startswith(f"picture {no}:")]
+    if probs:
+        raise ValueError("not in the bible: " + "; ".join(probs))
+    return {"no": no, "status": f.get("status"), "note_applied": f.get("note_applied"),
+            "prompt": epi.prompt_for(epi.load(episode_path), f)}
+
+
+@mcp.tool()
+def open_review(episode_path: str, port: int = 8765) -> dict:
+    """Start the review page for an episode (or find it already running) and give the address.
+
+    The page shows every picture with its script lines and staging; the author approves, rerolls, or writes a
+    note and asks for a fix. It renders rerolls itself, one at a time, a clicked one ahead of the rest. It runs
+    as its own windowless process, so it keeps going between conversations; its log is review_server.log
+    beside the episode file.
+    """
+    p = os.path.abspath(episode_path)
+    if not os.path.isfile(p):
+        raise FileNotFoundError(p)
+    try:
+        st = _page(port)
+        if os.path.normcase(st.get("path", "")) == os.path.normcase(p):
+            return {"url": f"http://127.0.0.1:{port}/", "already_running": True}
+        raise RuntimeError(f"port {port} is serving another episode ({st.get('path')}); pass another port")
+    except OSError:
+        pass
+    log = open(os.path.join(os.path.dirname(p), "review_server.log"), "ab")
+    flags = (_subprocess.DETACHED_PROCESS | _subprocess.CREATE_NEW_PROCESS_GROUP
+             | getattr(_subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else 0
+    _subprocess.Popen([sys.executable, "-u", _REVIEW_PY, p, str(port)], stdin=_subprocess.DEVNULL,
+                      stdout=log, stderr=log, creationflags=flags, close_fds=True)
+    for _ in range(40):
+        time.sleep(0.5)
+        try:
+            _page(port)
+            return {"url": f"http://127.0.0.1:{port}/", "already_running": False}
+        except OSError:
+            continue
+    raise RuntimeError(f"the review page did not start; see {os.path.join(os.path.dirname(p), 'review_server.log')}")
+
+
+@mcp.tool()
+def render_frames(episode_path: str, nos: list[int], port: int = 8765, front: bool = False) -> dict:
+    """Queue pictures on the review page's renderer, in this order (open_review first).
+
+    A picture whose author note is not yet applied is NOT queued -- it is returned under `held` with the note.
+    Klein renders one at a time; queue a section, check it as it lands, then the next.
+    After each render: check it (zoom_grid on anything doubtful, count fingers on every visible hand at full
+    size), then check_frame. Look for extra or missing people, clones, realistic-looking people among the anime
+    cast, ghosts, bad hands, outfits off the bible, and the staging the author wrote.
+    """
+    ep = epi.load(episode_path)
+    held, go = [], []
+    for no in nos:
+        f = epi.frame(ep, no)
+        if (f.get("notes") or "").strip() and not f.get("note_applied"):
+            held.append({"no": no, "note": f["notes"]})
+        elif not f.get("reuse"):
+            go.append(no)
+    if go:
+        _page(port, "/queue", {"nos": go, "front": front})
+    return {"queued": go, "held": held}
+
+
+@mcp.tool()
+def check_frame(episode_path: str, no: int, state: str, note: str = "") -> dict:
+    """Record Claude's check of a picture, shown on its card before the author looks.
+
+    state: "pass" (say what was fixed, if anything) | "fail" (say what is wrong) | "fixing" (say how) |
+    "pending". Pass only what you would show him; he still judges every picture, hands above all.
+    """
+    f = epi.check(episode_path, no, state, note)
+    return {"no": no, "qc": f.get("qc")}
+
+
+@mcp.tool()
+def attach_fix(episode_path: str, no: int, file: str) -> dict:
+    """Put a repaired picture on a frame's card as its newest version (the author picks between versions).
+    Give a repaired file a NEW name: the page reloads by file time, but a new name keeps every version."""
+    f = epi.attach(episode_path, no, file)
+    return {"no": no, "versions": len(f.get("renders", [])), "status": f.get("status")}
+
+
+@mcp.tool()
+def approve_frame(episode_path: str, no: int, index: int = -1) -> dict:
+    """Approve a version (default the newest) -- ONLY on the author's say-so; he approves on the page himself
+    as a rule. Copies it to approved/pNN.png and shows only it on the card."""
+    f = epi.approve(episode_path, no, index)
+    return {"no": no, "approved": f.get("approved")}
+
+
+@mcp.tool()
+def fix_box(image_path: str, box: list[int], old: str, new: str, instruction: str,
+            seeds: list[int] | None = None, target: list[int] | None = None, scale: int = 3,
+            margin: int = 30, out_dir: str | None = None) -> dict:
+    """Klein redraws ONE PART of a still -- a hand, a mouth, a prop -- and only that box comes back.
+
+    box: [x0, y0, x1, y1] in the picture's pixels, around the whole thing to redraw (a whole hand, cuff to
+        fingertips). MEASURE it on zoom_grid at full size -- a box read off a scaled-down view once sat on an
+        eye instead of the mouth. It sets SIZE as well as place: fit it to the thing.
+    old: what is in the box once it is wiped ("A blurred patch below the woman's charcoal sleeve cuff").
+    new: the thing to draw, fully: which hand, where, palm, the four fingers, the thumb, "exactly four fingers
+        and one thumb", plus "soft anime shading, thin clean lineart".
+    instruction: one sentence citing both: "In <ref_image_0>, draw her relaxed open left hand <new_1> over the
+        patch <old_1>. Keep the rest of the image completely unchanged."
+    target: a smaller box inside `box` when the new thing must be smaller than the old.
+
+    The box is wiped first (so nothing old is copied back), enlarged `scale` times with a `margin`, and edited
+    in BFL's edit-row format (a Remove row and a New row) -- the format that made box edits actually change
+    the box. Three seeds by default; show the author every take and let him pick. It will NOT swap a left hand
+    for a right (use mirror_hand) or narrow a smile (use shrink_feature).
+    """
+    if not os.path.isfile(image_path):
+        raise FileNotFoundError(image_path)
+    out_dir = out_dir or os.path.dirname(os.path.abspath(image_path))
+    res = [fix.box_edit(image_path, out_dir, box, old, new, instruction, s, target=target, scale=scale,
+                        margin=margin) for s in (seeds or [1, 2, 3])]
+    return {"results": res, "next": "zoom_grid the takes against the source; attach_fix the good ones"}
+
+
+@mcp.tool()
+def erase_background(image_path: str, boxes: list[list[int]], room: str = fix.ROOM, fill: str = "flat",
+                     seed: int = 1, out_dir: str | None = None) -> dict:
+    """Remove people or stray things from a still's background WITHOUT a reroll ("Do NOT reroll. Just erase
+    them."): each box is filled, Klein paints the room into it, and only the box is pasted back.
+
+    boxes: one per thing, tight, never touching anyone who stays. room: what each box should become, in words.
+    fill: "flat" (ring color; for figures at the back of a room) or "above" (the rows above, mirrored; for a
+    small patch on vertical bands, where flat came back flat). Check the result with compare_versions.
+    """
+    if not os.path.isfile(image_path):
+        raise FileNotFoundError(image_path)
+    out_dir = out_dir or os.path.dirname(os.path.abspath(image_path))
+    return fix.erase(image_path, out_dir, boxes, seed, room=room, fill=fill)
+
+
+@mcp.tool()
+def take_author_edit(base_path: str, edited_path: str, out_path: str,
+                     regions: list[list[int]] | None = None) -> dict:
+    """The author fixed a picture himself: take ONLY what he changed onto the lossless picture.
+
+    His copy often arrives compressed (a pasted preview), which differs a little everywhere. This takes the
+    STRONG changes (his real edits: a finger stub, a hand, a smile -- found exactly, nothing else, on three of
+    his edits) and pastes only those, so the rest stays exactly the lossless base. It also lists `weaker`
+    changes it did NOT take: a soft edit (an orange rim light he removed from a sleeve) looks like compression
+    on fine carving there. zoom_grid each weaker one; if it is his, call again with `regions` = the taken ones
+    plus it.
+    """
+    return fix.take_author_edit(base_path, edited_path, out_path, regions=regions)
+
+
+@mcp.tool()
+def shrink_feature(image_path: str, out_path: str, box: list[int], core: list[int], factor: float,
+                   center: list[float] | None = None, original_path: str | None = None) -> dict:
+    """Make a drawn feature smaller with its own pixels -- a smile, a mouth -- when Klein keeps redrawing it at
+    the same size. The same strokes, same curve and weight, at `factor` (0.8 = 20% smaller).
+
+    box: around the feature; core: a small box in its middle (only strokes through it count, so a jaw outline
+    beside a mouth is left alone). original_path: when the feature came from a box edit, everything else is
+    taken from this original -- the redraw had moved the jaw and chin by a pixel or two, and the author saw it.
+    center: where the feature's center should sit, if it should move.
+    """
+    return fix.shrink_feature(image_path, out_path, box, core, factor, center=center, original_path=original_path)
+
+
+@mcp.tool()
+def mirror_hand(image_path: str, out_path: str, zone: list[int], base_rows: list[int],
+                tip_rows: list[int]) -> dict:
+    """Turn a hand drawn as the wrong one (a left where a right should be) by mirroring THE HAND ITSELF across
+    its own length, wrist to fingertips -- the author's fix. Then fix_box the WRIST only, so it joins the cuff.
+
+    zone: [x0, y0, x1, y1] around the hand down to the cuff. base_rows: [y0, y1], the rows just above the cuff
+    (the mirror line starts at the middle of the skin there). tip_rows: [y0, y1] across the fingertips.
+    Mirroring the whole picture does nothing for this, and neither does asking Klein for the other hand.
+    """
+    return fix.mirror_region(image_path, out_path, zone, tuple(base_rows), tuple(tip_rows))
+
+
+@mcp.tool()
+def zoom_grid(image_paths: list[str], box: list[int], out_path: str, scale: int = 4) -> dict:
+    """One region of one or more pictures side by side, enlarged, with a grid in the pictures' own pixel
+    coordinates. Measure every box here before an edit, and compare takes here -- never by reading the whole
+    picture, which costs many times more."""
+    return fix.zoom_grid(image_paths, box, out_path, scale=scale)
+
+
+@mcp.tool()
+def compare_versions(a_path: str, b_path: str, heat_map_path: str | None = None) -> dict:
+    """Where two versions of a picture differ (box of every pixel changed by more than 12 of 255), with an
+    optional heat map. Run it after every repair: it is how a redraw that also moved a jaw line was caught."""
+    return fix.changed(a_path, b_path, heat_map_path)
+
+
 @mcp.tool()
 def check_status() -> str:
     """Check whether both ComfyUIs are reachable: Klein's (rendering) and the

@@ -82,12 +82,56 @@ detail):
 - **`compose_panel`** — paste a matted character onto a plate at a feet position and
   height. Zero GPU, zero tokens, instant to iterate.
 - **`check_status`** — are both ComfyUIs up?
+- **Episodes of stills** — `new_episode` · `episode_status` · `frame_prompt` ·
+  `set_frame` · `open_review` · `render_frames` · `check_frame` · `attach_fix` ·
+  `approve_frame`, and for fixing one part of a still: `fix_box` ·
+  `erase_background` · `take_author_edit` · `shrink_feature` · `mirror_hand` ·
+  `zoom_grid` · `compare_versions`. See below.
 
 **Validation is the other half.** `tools/check_bible.py --all` exits non-zero if a
 reference is missing, if an unregistered image is lurking in a character folder, or
 if the primary reference can't be traced back to an approved sheet. That check
 exists because a silently wrong reference once propagated a character's wrong hair
 color through a run of finished panels.
+
+## Episodes of stills: script to approved pictures
+
+Built on the first manga-video episode (87 stills, 2026-11-27/28). A video made
+of stills needs the stills first, and they are where nearly all the review time
+went. Each still is a `generate_scene` render: the cast from their bible
+pictures, the room and light in the same pass. The anime-production server
+animates the approved pictures.
+
+1. **`new_episode`** — one frame per picture of the script: its lines, the
+   author's staging line, the cast (each character's approved bible picture as
+   a reference, padded so Klein does not copy its crop), and one plain scene
+   sentence. Every character must be in the bible; descriptions are read from
+   it. The file goes to `output/<project>/<episode>/episode.json`.
+2. **`open_review`** — a local page (127.0.0.1 only): every picture with its
+   script lines and staging; approve, reroll, or a note asking for a fix. It
+   renders one picture at a time, a clicked reroll first, as its own
+   windowless process.
+3. **`render_frames`** a section at a time; **check each one** before the
+   author sees it and record it with **`check_frame`** — it shows on the card.
+4. **Read every note before any reroll.** A reroll asked for under an
+   unapplied note is held; `set_frame(..., note_applied=True)` once the prompt
+   carries it. `episode_status` lists the open notes.
+5. **Fix one part instead of rerolling** when the rest is right; `attach_fix`
+   the result and show the author every take.
+
+| problem | fix | what did not work |
+|---|---|---|
+| a bad hand on a good picture | `fix_box`: wipe the box, enlarge 3x, BFL's Remove + New rows, three seeds | the generation row format copied the old hand back |
+| a LEFT hand where a right should be | `mirror_hand` across the hand's own length, then `fix_box` the wrist | asking Klein for the other hand (0 of 5); mirroring the whole picture (0 of 2) |
+| a smile or mouth too big | `shrink_feature` — the same strokes, smaller | four Klein redraws with a smaller box kept the width |
+| people or a stray thing in the background | `erase_background` — fill, then Klein paints the room | a flat fill on a small patch came back flat; fill from above instead |
+| the author fixed it himself | `take_author_edit` — only his change, onto the lossless picture | pasting his whole compressed copy |
+| the bible's expression words beat the prompt | `set_frame` with a per-frame `desc` without them | "not smiling" — it summons the smile |
+| a redraw also moved a nearby outline | `compare_versions` after every fix; `shrink_feature(original_path=...)` | checking by eye |
+
+Measure every box on **`zoom_grid`** at full size first: a box read off a
+scaled-down view once sat on an eye instead of the mouth. GPU-free checks:
+`python tools/check_stills.py`.
 
 ## Concept Genesis: getting a character into the bible
 

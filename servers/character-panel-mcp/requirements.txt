@@ -20,3 +20,6 @@ numpy>=2.0.0
 # klein_workflow.clean_matte: flood-fills the backdrop from the frame edge to strip
 # the pale fringe a learned matte leaves along a Klein figure's black outline.
 scipy>=1.11
+# Stills repairs (tools/still_fix.py): wiping a box before a redraw, feature masks, mirroring a
+# hand. Already in this venv for the hand tools; now listed.
+opencv-python-headless>=4.8

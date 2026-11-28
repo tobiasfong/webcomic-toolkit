@@ -1,36 +1,53 @@
-"""Episode file: one JSON per episode that drives every frame render and records every decision.
+"""
+tools/episode.py — an episode of STILLS: one JSON file that drives every picture's render and records every
+decision.
 
-The file lives with the episode's output (gitignored), e.g. output/<project>/<episode>/episode.json:
+Built on the first manga-video episode (2026-11-27/28, 87 stills from the author's script), where this file, the
+review page (review_server.py) and the repairs (still_fix.py) took a script to approved stills.
+
+The file lives with the stills, in this server's output (gitignored), e.g. output/<project>/<episode>/episode.json:
 
     {
       "project": "<bible project>", "episode": "ep01", "size": [1536, 864], "seed_base": 20261127,
       "style": "<style sentence appended to every frame prompt>",
-      "scenes":   {"<scene_id>": {"place": "<place words>", "costumes": {"<character_id>": "<costume words>"}}},
+      "scenes":   {"<scene_id>": {"place": "<place words>", "costumes": {"<character_id>": "<costume words>"},
+                                  "bg_pool": [...], "bg_count": 3, "extras_lead": "...", "plate": "<image>",
+                                  "room_word": "hall", "bg_lead": "{n} classmates seated at the round tables"}},
       "sections": {"A": "<title>", ...},
       "frames": [
         {"no": 1, "section": "A", "scene": "<scene_id>",
          "script": ["<the script's lines on this picture>"], "staging": "<the author's staging line>",
-         "chars":  ["<character_id>", ...],     # each gets its bible picture as a reference, in this order
+         "chars":  ["<character_id>", ...],     # each gets its bible picture as a reference, cited "image N"
          "extras": ["<character_id>", ...],     # in the picture but described in words only (crowds)
          "costumes": {"<character_id>": "<costume words for this frame only>"},
+         "desc": {"<character_id>": "<a frame-only description>"},   # e.g. the bible's "smug smile" taken out
          "prompt": "<scene sentence; {place} is replaced by the scene's place words>",
          "reuse": null,                          # or the number of the frame whose picture this one shows
-         "status": "todo | queued | rendering | review | reroll | approved",
+         "status": "todo | queued | rendering | review | reroll | fix | approved",
          "renders": [{"file": "frames/p01_123.png", "seed": 123, "kind": "render|edit"}],
-         "approved": "approved/p01.png", "notes": ""}
+         "approved": "approved/p01.png",
+         "notes": "<the author's note>", "note_applied": false,
+         "qc": {"state": "pending|fail|fixing|pass", "issues": [...], "fixes": [...]}}
       ]
     }
 
-The prompt follows AGENTS.md, "A CG OR NEW POSE FROM AN APPROVED SPRITE": only the bible pictures as references,
-padded on their own backdrop; the place in words; each character's description RESOLVED FROM THE BIBLE (never
-retyped), with a per-scene or per-frame costume swapped in; then "Each keeps the face, hair and costume ...".
+THE PROMPT follows the repo's AGENTS.md ("A CG OR NEW POSE FROM AN APPROVED SPRITE"): only the bible pictures as
+references, padded on their own backdrop; the place in words; each character's description RESOLVED FROM THE BIBLE
+(never retyped), with a per-scene or per-frame costume or description swapped in; then "Each keeps the face, hair
+and costume of their own reference image."
 
-CLI (character-panel venv):
-    python tools/episode.py render  <episode.json> <no|A|B..|pending> ...
-    python tools/episode.py prompt  <episode.json> <no>          # print the prompt, render nothing
-    python tools/episode.py add     <episode.json> <no> <file>   # record an edit (box edit etc.) as a render
-    python tools/episode.py approve <episode.json> <no> [index]  # copy that render to approved/pNN.png
+What the first episode taught, and where it lives in this file:
+  * The bible's expression words beat the prompt's ("calm, composed", "a faintly smug smile" came back on frames
+    that asked for shock). `desc` replaces a character's description for one frame -- extras included.
+  * Klein copies a tight reference's crop: `padded()` pads every bible picture ~18% taller on its own backdrop.
+  * The author's notes come BEFORE a reroll. A reroll asked for while a note is unapplied is held (`hold_reroll`)
+    until the prompt carries the note -- his rule, after a reroll that ignored his note.
+  * An approved picture stays approved through a reroll until a new one is approved, and its card then shows only
+    the approved picture, so a rejected version cannot be picked by mistake.
 """
+
+from __future__ import annotations
+
 import json
 import os
 import shutil
@@ -39,20 +56,38 @@ import threading
 
 from PIL import Image
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the character server
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 import characters as ch  # noqa: E402
 import klein_workflow as kw  # noqa: E402
 
+# Where an episode goes by default: this server's output (the author's rule: images go there).
+OUTPUT_ROOT = os.path.join(ROOT, "output")
+
 LOCK = threading.RLock()
+STATUSES = ("todo", "queued", "rendering", "review", "reroll", "fix", "approved")
+QC_STATES = ("pending", "fail", "fixing", "pass")
 
 
-def load(path):
+def _bible():
+    return ch      # a function, so the tests can stand a fake bible in for the real one
+
+
+# --------------------------------------------------------------------------- #
+# the file
+# --------------------------------------------------------------------------- #
+
+def default_path(project: str, episode: str) -> str:
+    return os.path.join(OUTPUT_ROOT, project, episode, "episode.json")
+
+
+def load(path: str) -> dict:
     with LOCK, open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
-def save(path, ep):
+def save(path: str, ep: dict) -> None:
     with LOCK:
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -60,37 +95,78 @@ def save(path, ep):
         os.replace(tmp, path)
 
 
-def frame(ep, no):
+def frame(ep: dict, no: int) -> dict:
     for f in ep["frames"]:
         if f["no"] == no:
             return f
-    raise KeyError(f"no frame {no}")
+    raise KeyError(f"no picture {no}")
 
 
-def update(path, no, **fields):
-    """Read-modify-write one frame under the lock (the review page and the render worker both write)."""
+def update(path: str, no: int, **fields) -> dict:
+    """Read-modify-write one frame under the lock (the review page and its render worker both write)."""
     with LOCK:
         ep = load(path)
         frame(ep, no).update(fields)
         save(path, ep)
-        return ep
+        return frame(ep, no)
 
 
-def _char(project, cid):
-    e = ch.get_character(cid, project=project)
+def create(path: str, project: str, episode: str, frames: list[dict], scenes: dict | None = None,
+           sections: dict | None = None, style: str = "", size=(1536, 864), seed_base: int = 1) -> dict:
+    """Write a new episode file. Refuses to overwrite one: the file is the record of every decision."""
+    if os.path.exists(path):
+        raise FileExistsError(f"{path} exists; edit its frames with set_frame instead of starting over")
+    nos = [f.get("no") for f in frames]
+    if len(set(nos)) != len(nos) or any(not isinstance(n, int) for n in nos):
+        raise ValueError("every frame needs a unique integer `no`")
+    for f in frames:
+        f.setdefault("status", "todo")
+        f.setdefault("renders", [])
+        f.setdefault("chars", [])
+        f.setdefault("extras", [])
+    ep = {"project": project, "episode": episode, "size": list(size), "seed_base": seed_base, "style": style,
+          "scenes": scenes or {}, "sections": sections or {}, "frames": sorted(frames, key=lambda f: f["no"])}
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    problems = check_cast(ep)
+    if problems:
+        raise ValueError("characters not in the bible: " + "; ".join(problems))
+    save(path, ep)
+    return ep
+
+
+def check_cast(ep: dict) -> list[str]:
+    """Every character a frame names must be in the bible -- a description typed from memory is the one rule."""
+    ch = _bible()
+    bad = []
+    for f in ep["frames"]:
+        for cid in set(f.get("chars", []) + f.get("extras", []) + f.get("bg", [])):
+            if not ch.get_character(cid, project=ep["project"]):
+                bad.append(f"picture {f['no']}: {cid}")
+    return bad
+
+
+# --------------------------------------------------------------------------- #
+# the prompt
+# --------------------------------------------------------------------------- #
+
+def _char(project: str, cid: str) -> dict:
+    e = _bible().get_character(cid, project=project)
     if not e:
-        raise SystemExit(f"{cid} is not in the {project} bible")
+        raise KeyError(f"{cid} is not in the {project} bible")
     return e
 
 
-def padded(ep_dir, project, cid):
+def padded(ep_dir: str, project: str, cid: str, top: float | None = None) -> str:
     """The character's primary bible picture on a canvas 12% wider and 18% taller, in its own backdrop color
-    (AGENTS.md trap 2: Klein copies a tight reference's crop). Cached until the bible picture changes."""
+    (AGENTS.md trap 2: Klein copies a tight reference's crop, 17 cut-off renders in 40 before padding, 0 in 9
+    after). `top` keeps only that fraction of the figure from the top, for a close-up. Cached per bible picture."""
     src = _char(project, cid)["ref_paths"][0]
-    out = os.path.join(ep_dir, "_padded", cid + ".png")
+    out = os.path.join(ep_dir, "_padded", cid + (f"_top{int(top * 100)}" if top else "") + ".png")
     if os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(src):
         return out
     im = Image.open(src).convert("RGB")
+    if top:
+        im = im.crop((0, 0, im.width, int(im.height * top)))
     canvas = Image.new("RGB", (int(im.width * 1.12), int(im.height * 1.18)), im.getpixel((6, 6)))
     canvas.paste(im, ((canvas.width - im.width) // 2, (canvas.height - im.height) // 2))
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -98,25 +174,58 @@ def padded(ep_dir, project, cid):
     return out
 
 
-def _desc(project, cid, costume=None):
-    d = _char(project, cid)["description"].rstrip(". ")
-    if costume:
-        d = d.split(";")[0] + "; " + costume
-    return d
-
-
-def prompt_for(ep, f):
+def describe(ep: dict, f: dict, cid: str) -> str:
+    """A character's description for this frame: the frame's own `desc` if it has one, else the bible's, with the
+    scene's or frame's costume swapped in after the first ';'."""
+    own = f.get("desc", {}).get(cid)
+    if own:
+        return own.rstrip(". ")
     scene = ep.get("scenes", {}).get(f.get("scene") or "", {})
-    costumes = {**scene.get("costumes", {}), **f.get("costumes", {})}
-    text = f["prompt"].replace("{place}", scene.get("place", "")).strip()
-    parts = [text]
+    costume = {**scene.get("costumes", {}), **f.get("costumes", {})}.get(cid)
+    d = _char(ep["project"], cid)["description"].rstrip(". ")
+    return d.split(";")[0] + "; " + costume if costume else d
+
+
+def bg_chars(ep: dict, f: dict) -> list[str]:
+    """Background people for a frame, given as REFERENCE IMAGES so Klein fills a room with known people in the
+    right style instead of inventing strangers: the frame's own `bg`, else a few from the scene's bg_pool picked
+    deterministically by frame number."""
+    if "bg" in f:
+        return list(f["bg"])
+    scene = ep.get("scenes", {}).get(f.get("scene") or "", {})
+    pool = [c for c in scene.get("bg_pool", []) if c not in f.get("chars", []) and c not in f.get("extras", [])]
+    if not pool:
+        return []
+    k = scene.get("bg_count", 3)
+    start = (f["no"] * 2) % len(pool)
+    return [pool[(start + i) % len(pool)] for i in range(min(k, len(pool)))]
+
+
+def prompt_for(ep: dict, f: dict) -> str:
+    scene = ep.get("scenes", {}).get(f.get("scene") or "", {})
+    room = scene.get("room_word", "room")          # what the place is called in the prompt ("hall", "office")
+    parts = [f["prompt"].replace("{place}", scene.get("place", "")).strip()]
     for i, cid in enumerate(f.get("chars", []), 1):
-        parts.append(f"The character from image {i}: {_desc(ep['project'], cid, costumes.get(cid))}.")
+        parts.append(f"The character from image {i}: {describe(ep, f, cid)}.")
     extras = f.get("extras", [])
     if extras:
-        parts.append("Also in the picture: " + "; ".join(_desc(ep["project"], c, costumes.get(c)) for c in extras)
-                     + ".")
+        lead = f.get("extras_lead") or scene.get("extras_lead") or "Also in the picture:"
+        # the count is stated, so the listed people are the WHOLE rest of the room (the author's rule: nobody
+        # beyond them is added)
+        parts.append(lead + " " + "; ".join(describe(ep, f, c) for c in extras)
+                     + f". These {len(extras)} are the only other people in the {room}.")
     n = len(f.get("chars", []))
+    bg = bg_chars(ep, f)
+    if bg:
+        who = ", ".join(f"the character from image {n + 1 + i}" for i in range(len(bg)))
+        seated = scene.get("bg_lead", "{n} people seated at the tables").format(n=len(bg))
+        parts.append(f"The only other people in the {room} are {seated} spread out "
+                     f"across the background, and they are {who}: "
+                     + "; ".join(_char(ep["project"], c)["description"].rstrip(". ") for c in bg) + ".")
+    if scene.get("plate"):
+        # the place as an IMAGE: an empty plate keeps strangers out where words could not
+        parts.append(f"The setting is the room shown in image {n + 1 + len(bg)}, exactly as it is there, with only "
+                     f"the characters named above in it.")
     if n > 1:
         parts.append("Each keeps the face, hair and costume of their own reference image.")
     elif n == 1:
@@ -126,47 +235,91 @@ def prompt_for(ep, f):
     return " ".join(parts)
 
 
-def render(path, no):
-    """Render one frame on a fresh seed, record it, and mark it for review."""
+def refs_for(path: str, ep: dict, f: dict) -> list[str]:
+    ep_dir = os.path.dirname(os.path.abspath(path))
+    crops = f.get("ref_top", {})        # {character_id: fraction of the reference's height to keep}
+    refs = [padded(ep_dir, ep["project"], c, crops.get(c)) for c in f.get("chars", []) + bg_chars(ep, f)]
+    plate = ep.get("scenes", {}).get(f.get("scene") or "", {}).get("plate")
+    if plate:
+        refs.append(plate if os.path.isabs(plate) else os.path.join(ep_dir, plate))
+    return refs
+
+
+# --------------------------------------------------------------------------- #
+# render and record
+# --------------------------------------------------------------------------- #
+
+def render(path: str, no: int) -> str | None:
+    """Render one frame on a fresh seed, record it, and put it up for Claude's check."""
     ep = load(path)
     f = frame(ep, no)
-    if f.get("reuse"):
+    if f.get("reuse") or f.get("status") == "fix":   # "fix": a stale queued reroll must not overwrite that intent
         return None
     if not f.get("prompt"):
         raise ValueError(f"picture {no} has no prompt yet")
     ep_dir = os.path.dirname(os.path.abspath(path))
-    refs = [padded(ep_dir, ep["project"], c) for c in f.get("chars", [])]
-    seed = ep.get("seed_base", 1) + no + 1000 * len([r for r in f.get("renders", []) if r.get("kind") == "render"])
+    done = f.get("render_count", len([r for r in f.get("renders", []) if r.get("kind") == "render"]))
+    seed = ep.get("seed_base", 1) + no + 1000 * done          # render_count survives a cleanup of old renders
     w, h = ep.get("size", [1536, 864])
-    update(path, no, status="rendering")
+    was_approved = f.get("status") == "approved"
+    if not was_approved:
+        update(path, no, status="rendering")
     try:
-        out = kw.generate(prompt_for(ep, f), os.path.join(ep_dir, "frames"), w, h, seed=seed,
-                          stem=f"p{no:02d}", refs=refs or None, add_style=False)
+        boxes = [(b["desc"], tuple(b["box"])) for b in f.get("layout", [])] or None
+        out = kw.generate(prompt_for(ep, f), os.path.join(ep_dir, "frames"), w, h, seed=seed, stem=f"p{no:02d}",
+                          refs=refs_for(path, ep, f) or None, boxes=boxes, add_style=False)   # the episode's style
     except Exception:
-        update(path, no, status="reroll")
+        if not was_approved:
+            update(path, no, status="reroll")
         raise
     with LOCK:
         ep = load(path)
         f = frame(ep, no)
-        f.setdefault("renders", []).append({"file": os.path.relpath(out, ep_dir).replace("\\", "/"),
-                                            "seed": seed, "kind": "render"})
-        f["status"] = "review"
+        f.setdefault("renders", []).append({"file": _rel(ep_dir, out), "seed": seed, "kind": "render"})
+        f["status"] = "approved" if was_approved else "review"
+        f["render_count"] = done + 1
+        f["qc"] = {"state": "pending", "issues": [], "fixes": []}   # Claude checks every new render first
         save(path, ep)
     return out
 
 
-def add(path, no, file, kind="edit"):
+def _rel(ep_dir: str, file: str) -> str:
+    return os.path.relpath(os.path.abspath(file), ep_dir).replace("\\", "/")
+
+
+def attach(path: str, no: int, file: str, kind: str = "edit") -> dict:
+    """Record a repaired picture (a box edit, an erase, the author's own edit) as the newest version of a frame."""
+    if not os.path.isfile(file):
+        raise FileNotFoundError(file)
     ep_dir = os.path.dirname(os.path.abspath(path))
     with LOCK:
         ep = load(path)
         f = frame(ep, no)
-        f.setdefault("renders", []).append({"file": os.path.relpath(os.path.abspath(file), ep_dir)
-                                            .replace("\\", "/"), "kind": kind})
-        f["status"] = "review"
+        f.setdefault("renders", []).append({"file": _rel(ep_dir, file), "kind": kind})
+        if f.get("status") != "approved":
+            f["status"] = "review"
+        f.setdefault("qc", {"state": "pending", "issues": [], "fixes": []})["state"] = "pending"
         save(path, ep)
+        return f
 
 
-def approve(path, no, index=-1):
+def check(path: str, no: int, state: str, note: str = "") -> dict:
+    """Claude's check of a frame before the author sees it: pending | fail (note says what) | fixing (note says
+    how) | pass (note says what was fixed, if anything)."""
+    if state not in QC_STATES:
+        raise ValueError(f"state must be one of {QC_STATES}")
+    with LOCK:
+        ep = load(path)
+        f = frame(ep, no)
+        q = f.setdefault("qc", {"state": "pending", "issues": [], "fixes": []})
+        q["state"] = state
+        if note:
+            q.setdefault("issues" if state == "fail" else "fixes", []).append(note)
+        save(path, ep)
+        return f
+
+
+def approve(path: str, no: int, index: int = -1) -> dict:
     ep_dir = os.path.dirname(os.path.abspath(path))
     with LOCK:
         ep = load(path)
@@ -174,13 +327,52 @@ def approve(path, no, index=-1):
         src = os.path.join(ep_dir, f["renders"][index]["file"])
         dst = os.path.join(ep_dir, "approved", f"p{no:02d}.png")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copyfile(src, dst)
-        f["approved"] = os.path.relpath(dst, ep_dir).replace("\\", "/")
+        if os.path.normcase(os.path.abspath(src)) != os.path.normcase(os.path.abspath(dst)):
+            shutil.copyfile(src, dst)
+        f["approved"] = _rel(ep_dir, dst)
         f["status"] = "approved"
+        f["render_count"] = f.get("render_count", len([r for r in f.get("renders", []) if r.get("kind") == "render"]))
+        f["renders"] = [{"file": f["approved"], "kind": "approved"}]   # the card shows only the approved picture
         save(path, ep)
+        return f
 
 
-def select(ep, keys):
+def hold_reroll(path: str, no: int) -> bool:
+    """True (and the frame set to wait) when a reroll must wait for the author's note to be applied first."""
+    f = frame(load(path), no)
+    if (f.get("notes") or "").strip() and not f.get("note_applied"):
+        update(path, no, status="fix", reroll_after_note=True)
+        return True
+    return False
+
+
+def summary(path: str) -> dict:
+    """What needs attention: counts, notes not yet applied, frames waiting for Claude's check or the author's."""
+    ep = load(path)
+    fr = [f for f in ep["frames"] if not f.get("reuse")]
+    counts: dict[str, int] = {}
+    for f in fr:
+        counts[f.get("status", "todo")] = counts.get(f.get("status", "todo"), 0) + 1
+    return {
+        "episode": f"{ep['project']} {ep['episode']}", "pictures": len(fr), "counts": counts,
+        "notes_to_apply": [{"no": f["no"], "note": f["notes"], "reroll_asked": bool(f.get("reroll_after_note"))}
+                           for f in fr if (f.get("notes") or "").strip() and not f.get("note_applied")
+                           and f.get("status") != "approved"],
+        "to_check": [f["no"] for f in fr if f.get("status") == "review"
+                     and (f.get("qc") or {}).get("state") in (None, "pending")],
+        "waiting_for_author": [f["no"] for f in fr if f.get("status") == "review"
+                               and (f.get("qc") or {}).get("state") == "pass"],
+        "fixing": [f["no"] for f in fr if (f.get("qc") or {}).get("state") == "fixing"
+                   and f.get("status") != "approved"],
+    }
+
+
+# the names the command line and the first episode's scripts used
+add = attach
+qc = check
+
+
+def select(ep: dict, keys: list[str]) -> list[int]:
     nos = []
     for k in keys:
         if k.isdigit():
@@ -194,7 +386,18 @@ def select(ep, keys):
     return nos
 
 
+CLI = """
+    python tools/episode.py render  <episode.json> <no|A|B..|pending> ...
+    python tools/episode.py prompt  <episode.json> <no>          # print the prompt, render nothing
+    python tools/episode.py add     <episode.json> <no> <file>   # record a repaired picture as a version
+    python tools/episode.py approve <episode.json> <no> [index]  # copy that version to approved/pNN.png
+    python tools/episode.py qc      <episode.json> <no> <pending|fail|fixing|pass> ["note"]   # Claude's check
+    python tools/episode.py status  <episode.json>
+"""
+
 if __name__ == "__main__":
+    if len(sys.argv) < 3:
+        raise SystemExit(CLI)
     cmd, path = sys.argv[1], sys.argv[2]
     if cmd == "render":
         for no in select(load(path), sys.argv[3:]):
@@ -203,8 +406,12 @@ if __name__ == "__main__":
         ep = load(path)
         print(prompt_for(ep, frame(ep, int(sys.argv[3]))))
     elif cmd == "add":
-        add(path, int(sys.argv[3]), sys.argv[4])
+        attach(path, int(sys.argv[3]), sys.argv[4])
+    elif cmd == "qc":
+        check(path, int(sys.argv[3]), sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "")
     elif cmd == "approve":
         approve(path, int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else -1)
+    elif cmd == "status":
+        print(json.dumps(summary(path), ensure_ascii=False, indent=1))
     else:
-        raise SystemExit(__doc__)
+        raise SystemExit(CLI)

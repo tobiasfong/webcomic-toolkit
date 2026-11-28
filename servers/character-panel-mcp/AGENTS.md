@@ -21,6 +21,16 @@ transparency for compositing.
   figure completion, sheet composition, reference cropping. Project output
   lives under `output/<project>/`; `FINAL_*` files and approved sheets are
   never deleted or overwritten, intermediate renders are disposable.
+- **Episodes of stills** (`tools/episode.py`, `tools/review_server.py`,
+  `tools/still_fix.py`, 16 tools from `new_episode` to `compare_versions`):
+  the stills of a video, rendered like `generate_scene`, reviewed by the author
+  on a local page where he approves himself. Read every note before any
+  reroll; check each new render (hands at full size, finger by finger) before
+  he sees it; measure boxes on `zoom_grid`, never on a scaled view; show him
+  every take of a fix. The fixes are ordered: Klein redraws first, then the
+  picture's own pixels moved (mirror, shrink), never lines drawn in code. The
+  anime-production server animates the approved stills; it does not render
+  them (the author's call, 2026-11-28).
 - **Matting uses permissively licensed models only** — BiRefNet-general by
   default (`comfy.MATTE_MODEL`), BEN2 where it keeps a detached part the other
   drops. RMBG-2.0 is non-commercial and must never be the default again: it
