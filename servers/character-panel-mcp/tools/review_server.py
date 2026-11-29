@@ -134,10 +134,19 @@ class Handler(BaseHTTPRequestHandler):
                 if episode.frame(episode.load(PATH), no).get("status") != "approved":
                     episode.update(PATH, no, status="queued")
                 enqueue(no, front=True)
+            elif self.path == "/pick":
+                # the version he is looking at, kept in the episode file so a refresh shows it and a fix starts from it
+                episode.update(PATH, no, picked=int(body.get("index", -1)))
             elif self.path == "/fix":
-                episode.update(PATH, no, status="fix")
+                fields = {"status": "fix"}
+                if body.get("index") is not None:
+                    fields["picked"] = int(body["index"])
+                episode.update(PATH, no, **fields)
             elif self.path == "/note":
-                episode.update(PATH, no, notes=str(body.get("note", "")), note_applied=False)
+                fields = {"notes": str(body.get("note", "")), "note_applied": False}
+                if body.get("index") is not None:
+                    fields["picked"] = int(body["index"])
+                episode.update(PATH, no, **fields)
             else:
                 return self._send(404, json.dumps({"error": "unknown action"}))
             self._send(200, "{}")

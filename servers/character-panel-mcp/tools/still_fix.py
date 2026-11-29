@@ -119,8 +119,12 @@ def box_edit(image_path: str, out_dir: str, box, old: str, new: str, instruction
 
     rows = kw.edit_rows(local((x0, y0, x1, y1)), local(target or (x0, y0, x1, y1)), old, new, W, H)
     raw = kw.generate(instruction.rstrip() + " " + json.dumps(rows, ensure_ascii=False), out_dir, W, H, seed=seed,
-                      refs=[big_p] + list(extra_refs or []), megapixels=W * H / (1024 * 1024),
+                      refs=[big_p] + list(extra_refs or []), megapixels=min(1.0, W * H / (1024 * 1024)),
                       stem=f"_{name}_boxraw", add_style=False)
+    # References are encoded at <= 1 MP, like a normal render. They used to be encoded at the ENLARGED canvas's
+    # size: a whole-interior box at 3x was ~2.5 MP, times the crop plus two character refs, ~10 MP of tokens --
+    # 15+ minutes a take instead of 60-90 s (found 2026-11-30). Only the box is pasted back, so the crop's own
+    # resolution as a reference does not decide the result's sharpness.
     small = Image.open(raw).convert("RGB").resize(big.size, Image.LANCZOS).resize(crop.size, Image.LANCZOS)
     m = Image.new("L", src.size, 0)
     m.paste(255, (x0 - 6, y0 - 6, x1 + 6, y1 + 6))

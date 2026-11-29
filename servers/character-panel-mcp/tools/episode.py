@@ -68,7 +68,58 @@ import _home  # noqa: E402
 OUTPUT_ROOT = (os.path.join(ROOT, "output") if _home.IN_REPO else
                os.environ.get("WEBCOMIC_CHAR_OUTPUT", os.path.join(_home.HOME, "output")))
 
-LOCK = threading.RLock()
+class _CrossProcessLock:
+    """Reentrant within a process AND exclusive across processes. The review page, a render queue and a fix
+    script all write the same episode.json; a thread lock let two of them interleave (2026-11-29: the file came
+    out as one whole copy followed by the tail of another, and a render step died on the shared .tmp file).
+    Held around every load-modify-save, so no writer's update is lost to another's."""
+
+    def __init__(self, name: str):
+        import tempfile
+        self._t = threading.RLock()
+        self._depth = 0
+        self._fh = None
+        self._path = os.path.join(tempfile.gettempdir(), name)
+
+    def __enter__(self):
+        self._t.acquire()
+        if self._depth == 0:
+            import time
+            self._fh = open(self._path, "a+b")
+            while True:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        self._fh.seek(0)
+                        msvcrt.locking(self._fh.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(self._fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    time.sleep(0.05)
+        self._depth += 1
+        return self
+
+    def __exit__(self, *exc):
+        self._depth -= 1
+        if self._depth == 0:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    self._fh.seek(0)
+                    msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            finally:
+                self._fh.close()
+                self._fh = None
+        self._t.release()
+        return False
+
+
+LOCK = _CrossProcessLock("character_panel_episode.lock")
 STATUSES = ("todo", "queued", "rendering", "review", "reroll", "fix", "approved")
 QC_STATES = ("pending", "fail", "fixing", "pass")
 
@@ -92,7 +143,7 @@ def load(path: str) -> dict:
 
 def save(path: str, ep: dict) -> None:
     with LOCK:
-        tmp = path + ".tmp"
+        tmp = f"{path}.{os.getpid()}.tmp"      # never a temp file another writer shares
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(ep, f, ensure_ascii=False, indent=2)
         os.replace(tmp, path)
@@ -233,8 +284,11 @@ def prompt_for(ep: dict, f: dict) -> str:
         parts.append("Each keeps the face, hair and costume of their own reference image.")
     elif n == 1:
         parts.append("The character keeps the face and hair of the reference image.")
-    if ep.get("style"):
-        parts.append(ep["style"])
+    # A frame may carry its own style line. A picture with nobody in it needs one: an episode style that says how
+    # "every character" moves makes Klein put strangers into an empty driveway to obey it.
+    style = f.get("style") or ep.get("style")
+    if style:
+        parts.append(style)
     return " ".join(parts)
 
 
@@ -358,7 +412,11 @@ def summary(path: str) -> dict:
         counts[f.get("status", "todo")] = counts.get(f.get("status", "todo"), 0) + 1
     return {
         "episode": f"{ep['project']} {ep['episode']}", "pictures": len(fr), "counts": counts,
-        "notes_to_apply": [{"no": f["no"], "note": f["notes"], "reroll_asked": bool(f.get("reroll_after_note"))}
+        "notes_to_apply": [{"no": f["no"], "note": f["notes"], "reroll_asked": bool(f.get("reroll_after_note")),
+                            # the version he picked on the page: a fix starts from THIS file, not the newest
+                            "picked": ((f.get("renders") or [{}])[f["picked"]].get("file")
+                                       if isinstance(f.get("picked"), int) and 0 <= f["picked"] < len(f.get("renders") or [])
+                                       else None)}
                            for f in fr if (f.get("notes") or "").strip() and not f.get("note_applied")
                            and f.get("status") != "approved"],
         "to_check": [f["no"] for f in fr if f.get("status") == "review"
