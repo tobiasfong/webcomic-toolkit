@@ -225,7 +225,7 @@ def letter_image(project: str, image: str, bubbles: list[dict] | None = None,
 def letter_video(project: str, source: str, bubbles: list[dict] | None = None,
                  lang: str = "", name: str = "", width: int = 0, height: int = 0,
                  fps: float = 0, duration: float = 0, hold: str = "auto",
-                 fade: float = 0.45, wait_for_motion: bool = False,
+                 fade: float = 0.3, wait_for_motion: bool = False,
                  preview_at: list[float] | None = None) -> dict:
     """Animate bubbles over a video shot or a still. Each bubble fades (or
     slides, or pops) in after the previous one has had time to be read, and

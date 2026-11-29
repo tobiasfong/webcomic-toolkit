@@ -141,20 +141,21 @@ def fit(img: Image.Image, size) -> Image.Image:
 # --- timing -------------------------------------------------------------------
 
 def read_seconds(text: str, lang: str) -> float:
-    """Time to read one bubble. Roughly 3 words a second for English and 7
-    characters a second for CJK, plus a beat to find the bubble. Clamped to
-    1.5-6 s, which puts an ordinary line in the 2-4 s range."""
-    if lang in ("ja", "zh"):
+    """Time a bubble is up before the next one comes in. English at 24 characters a second, CJK at 7 characters a
+    second, never under 1.2 s. Set 2026-11-29 on a 127-bubble episode: the first rule (3 English words a second
+    plus a 0.9 s beat, clamped 1.5-6 s) made it 10:41 and the author found it slow; this made it 7:00. No upper
+    clamp, so a long caption gets its full reading time."""
+    if lang in ("ja", "zh", "ko"):
         n = len([c for c in text if not c.isspace()])
-        t = 0.9 + n * 0.15
+        t = n / 7.0
     else:
-        t = 0.9 + len(text.split()) * 0.3
-    return max(1.5, min(6.0, t))
+        t = len(text) / 24.0
+    return max(1.2, t)
 
 
 def schedule(specs: list[dict], texts: list[str], lang: str, base: float | None,
-             lead: float = 0.5, tail: float = 0.8, wait_for_motion: bool = False,
-             fade: float = 0.45, hold: str | float = "auto") -> tuple[list[dict], float, float]:
+             lead: float = 0.4, tail: float = 0.6, wait_for_motion: bool = False,
+             fade: float = 0.3, hold: str | float = "auto") -> tuple[list[dict], float, float]:
     """Start and end times for every bubble, the clip's total length, and how
     long the last frame is held. `base` is the source length (None for a still)."""
     t = (base if (wait_for_motion and base) else 0.0) + lead
@@ -286,7 +287,7 @@ def frames(source: str, info: dict, size, fps: float, total: float):
 
 
 def render(source: str, info: dict, size, fps: float, total: float, held: float,
-           sprites: list[dict], out: str, fade: float = 0.45,
+           sprites: list[dict], out: str, fade: float = 0.3,
            preview_at: list[float] | None = None, crf: int = 18) -> dict:
     """Encode the lettered clip, or (with preview_at) only stills at those times."""
     stem = os.path.splitext(out)[0]

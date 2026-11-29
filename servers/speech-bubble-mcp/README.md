@@ -98,7 +98,9 @@ motion, is plain as a still. A replaced hold frame shows on the next reload.
 - `tail`: the speaker's mouth or head, as fractions, or `left`, `right`,
   `center`, `far-left`, `far-right`. Omit it for no tail.
 - Video only: `start`, `end` (seconds; default is one after another by reading
-  time, staying to the end of the shot), `in` (`fade`, `slide-up`,
+  time -- 24 English characters or 7 CJK characters a second, at least 1.2 s
+  -- staying to the end of the shot), `read` (seconds, to override one
+  bubble's reading time), `in` (`fade`, `slide-up`,
   `slide-down`, `slide-left`, `slide-right`, `pop`, `none`), `out` (`none` or
   `fade`).
 - Optional: `scale` (a shout uses 1.15), `font`, `max_width`, `vertical` /

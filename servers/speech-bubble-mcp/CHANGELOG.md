@@ -18,6 +18,16 @@ Lettering a whole episode: 87 shots, 127 bubbles.
   ringed with thin tapered lines of uneven length radiating outward, and no
   tail. The cloud with a trail of dots stays the default.
 
+### Changed
+
+- **Faster reading time.** A bubble is up for its characters at 24 a second
+  (English) or 7 a second (CJK), never under 1.2 s, with no upper clamp, so a
+  long caption gets its full time. Shots lead in 0.4 s (was 0.5), end 0.6 s
+  after the last bubble (was 0.8), and bubbles fade in over 0.3 s (was 0.45).
+  The old rule, 3 English words a second plus a 0.9 s beat, made a
+  127-bubble episode 10:41, and the author found it slow. The new one makes it
+  7:00.
+
 ### Learned
 
 - **A held last frame shows what motion hides.** Lettering holds each shot's
