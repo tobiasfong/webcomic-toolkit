@@ -173,6 +173,14 @@ So the order is:
    harness whose ACP route turns out unusable. Each of the four has a
    documented non-interactive mode with streamed JSON and a resume flag
    (`claude -p`, `codex exec`, `gemini -p`, `agy -p`), recorded in §5.3.
+3. **Claude Code takes the fallback route from the start** (Tobias's
+   decision, 2026-11-29: play it safe and follow Anthropic's rules; §10
+   risk 2). Its ACP adapter is built on the Agent SDK, and Anthropic's
+   guidance for products built on that SDK is API keys, not a user's plan.
+   What the same guidance leaves open to a user is signing in to the
+   unmodified Claude Code program themselves. So for Claude the Studio runs
+   that program, `claude -p`, exactly as the user installed it, and does not
+   use the adapter unless Anthropic says the adapter is fine.
 
 **Not yet tested on this machine — all of it is from documentation.** Verify
 before building on it: that each agent really supports `session/load`; that the
@@ -402,8 +410,9 @@ meeting only through what each server keeps on disk. See §10 risk 7.
 
 ## 4. Tech stack
 
-**Changed from Node + React to Python, 2026-11-29.** The July heading read
-"chosen — don't relitigate without cause". The cause:
+**Changed from Node + React to Python, 2026-11-29, and confirmed by Tobias
+the same day.** The July heading read "chosen — don't relitigate without
+cause". The cause:
 
 - Every server is Python and the whole toolkit installs with one `pip`
   command. A Node back end makes Node a second thing to install before the
@@ -481,6 +490,11 @@ error`) so the page never knows which harness ran.
 
 - **First implementation: one ACP client** (§2.2), which maps onto this
   one-to-one and serves every harness that speaks ACP.
+- **Claude Code: the direct route, by decision** (§2.2 item 3). The Studio
+  runs the user's own `claude` program with the first row of the table below.
+  Permission requests go to a small approval tool the Studio itself provides,
+  named with `--permission-prompt-tool`, and that tool is what raises the
+  prompt in the page.
 - **Fallback, per harness, only if its ACP route fails.** Non-interactive
   modes as documented 2026-11-29 — verify against the installed version's own
   `--help` before writing a line, because these flags move:
@@ -533,7 +547,10 @@ tell the AI what is wrong with it (§2.3).
 
 **"The chat", "the chat panel" and "the chatbot" are one thing in this
 document:** the box in the Studio page where the user types to their AI and
-reads its answers.
+reads its answers. Its whole purpose is that nobody has to switch windows.
+Its form is free — a docked panel, a strip along the bottom, a drawer —
+whichever is most convenient in use. It does not have to look like a chatbot
+or open as a pop-up.
 
 **The question this answers** (asked again 2026-11-29, in these terms): can I
 type "help me animate this frame" into the page, have that line go to Claude
@@ -578,12 +595,28 @@ the conversation on the user's behalf. "This frame" in a message is a file
 PATH. Whether the AI opens the picture is the harness's own decision under the
 project's rules.
 
+**"Isn't the harness's own window the same conversation for the project
+anyway?"** (asked 2026-11-29.) It can be, with two limits.
+
+- **The same conversation, one place at a time.** A harness keeps each
+  conversation on disk under an id, and the chat panel continues a
+  conversation by that id. So a conversation begun in the Claude Code window
+  can in principle be carried on in the panel, and the reverse. What must not
+  happen is both typing into it at once: two programs writing one
+  conversation. The panel takes a conversation over; it does not mirror a
+  window that is still open on it. Whether the panel can list and reopen
+  conversations the window started is for Phase 1a to confirm, per harness.
+- **A project is many conversations, not one.** This repo's own rules say to
+  start a fresh chat per chapter or per scene, and to start over once a
+  conversation has read many pictures, because a long conversation costs more
+  on every turn. What a project remembers lives in files — the bibles, the
+  rules, the servers' state — and not in any one chat. So the panel has a
+  CURRENT conversation for the open project, a "New conversation" button, and
+  a list of earlier ones to reopen, the same as the harness's own window.
+
 **"Or is it better to just open a new session for the project?"** Both, and
 they do not compete:
 
-- **One conversation per project** is the unit either way. The chat panel
-  keeps one session id per project; someone working in the harness's own
-  window keeps one session per project there.
 - **A harness that already shows a browser beside its chat needs no relay.**
   The Claude desktop app's Code tab has a browser pane: open the Studio page
   in it and the chat is already next to the page, with the app's own
@@ -629,7 +662,7 @@ config folder:
     "example_comic": {
       "title": "A Starry Knight",
       "aliases": { "music-generation": "example_comic_ost" },
-      "chat": { "session_id": "", "harness": "claude-code" },
+      "chat": { "harness": "claude-code", "current": "", "earlier": [] },
       "panels": { "open": ["home", "characters"] }
     }
   }
@@ -637,7 +670,7 @@ config folder:
 ```
 
 - `aliases` is the table from §2.6, used only where a server knows the project under another name.
-- `chat.session_id` is the whole of the stored chat (§5.5).
+- `chat.current` and `chat.earlier` are conversation ids and nothing more: the whole of the stored chat (§5.5).
 - Nothing here is needed to USE a server. Delete the file and every project is still intact; the Studio only forgets which panels were open.
 
 Two fields other files point at this section for, and where they live now:
@@ -2236,21 +2269,26 @@ the Studio is built in the gaps, one independently useful piece at a time.
   permission request, then reloads the session in a new process; and (2) runs
   two copies of one server at once against the same project. If either fails,
   §2.2 or §5.2 changes before any page is drawn.
-- **Phase 1 — the shell.** `webcomic-toolkit studio`; the project home; the
-  generic tool panel; the review page and the layout page framed inside the
-  project; each server able to report its data root (§2.6). It must beat
-  "three localhost tabs and a terminal", or stop and reassess.
-- **Phase 2 — the chat panel.** The ACP relay (§5.5), permission pop-ups, one
-  conversation per project.
+- **Phase 1 — the chatbot, in the smallest page that can hold it** (chat
+  first: Tobias's decision, 2026-11-29). `webcomic-toolkit studio` opens a
+  page with a project picker and the chat panel, and nothing else. Typed
+  lines go to the user's harness, the answer streams back, permission
+  requests show in the page, and there is a current conversation, "New
+  conversation" and a list of earlier ones (§5.5). Claude Code first, by its
+  direct route (§2.2 item 3); the ACP client for the others next. It must
+  beat switching windows, or stop and reassess.
+- **Phase 2 — the rest of the frame.** The project home; the generic tool
+  panel; the review page and the layout page framed inside the project; each
+  server able to report its data root (§2.6).
 - **Phase 3 — gallery panels, one at a time, in order of daily use.** Each
   ships on its own.
 - **Phase 4 — polish.** First-run checks (ComfyUI reachable? a harness
   installed and signed in? which servers installed?), job history, error
   surfaces, README and a website page. The Publish panel whenever §7 exists.
 
-The order of Phases 1 and 2 is a judgment and is listed in §12: the shell
-first because it helps the author's own setup, where a chat already sits next
-to the page; the chat first if the goal is other people's harnesses.
+"The frame" (the July plan and the first draft of this revision said "the
+shell") means the page around the chat: the project picker, the tabs, the
+panels. Phase 1 builds only as much of it as the chat needs to sit in.
 
 ---
 
@@ -2260,25 +2298,34 @@ to the page; the chat first if the goal is other people's harnesses.
    stream formats change between versions. Mitigate: all harness-specific code
    sits behind §5.3's interface; check versions on startup; fail with a clear
    message, never a hang.
-2. **Whose login — unresolved, and the one that could change the design.**
-   Read 2026-11-29, Anthropic's Agent SDK overview and its legal and compliance
-   page say two things. Developers building products, including on the Agent
-   SDK, should use API keys, and may not offer Claude.ai login in their own
-   applications or route requests through a user's plan on the user's behalf.
-   And: this does not stop an end user from signing in to the unmodified
-   Claude Code program with their own subscription. The Studio never asks for,
-   stores or passes on a credential; it starts the harness the user installed
-   and signed in to themselves. Which of those two sentences that falls under
-   is **not settled by the documentation**, and the ACP route for Claude runs
-   through an adapter built on the Agent SDK. Before the chat panel is offered
-   to anyone but the author: get an answer from Anthropic, or use the route
-   that runs the unmodified `claude` program, or leave Claude out of the chat
-   and say why. The same question is open for the others — OpenAI's
-   documentation calls plan login in automation an advanced path and
+2. **Whose login — decided in principle 2026-11-29, one confirmation still
+   owed.** Tobias's ruling: the Studio does not offer Claude subscription
+   login, and it follows Anthropic's rules, playing it safe wherever they are
+   unclear. In practice: the Studio has no sign-in screen of any kind; it
+   never asks for, reads, stores or passes on a credential or a session
+   token; it starts the harness the user installed and signed in to
+   themselves, unmodified; and for Claude it does not use the Agent SDK
+   adapter (§2.2 item 3).
+
+   **Why a confirmation is still owed.** Read 2026-11-29, Anthropic's Agent
+   SDK overview and its legal and compliance page say two things. Developers
+   building products, including on the Agent SDK, should use API keys, and
+   may not offer Claude.ai login in their own applications or route requests
+   through a user's plan on the user's behalf. And: this does not stop an end
+   user from signing in to the unmodified Claude Code program with their own
+   subscription. The Studio is built to sit on the second sentence, but no
+   page read says outright that a free local tool may start that program for
+   the user. So: **get Anthropic's answer before the chat panel is released
+   to the public. Until then the chat is for the author's own use**, and if
+   the answer is no, Claude is left out of the chat and the page says why.
+
+   The same care applies to the others before each one's connector ships —
+   OpenAI's documentation calls plan login in automation an advanced path and
    recommends API keys; a developer's question to Google about third-party
-   ACP clients for Antigravity had no answer when checked. This document is
-   not legal review. Do NOT ship shared credentials or sign in on anyone's
-   behalf under any reading.
+   ACP clients for Antigravity had no answer when checked.
+
+   This document is not legal review. Do NOT ship shared credentials or sign
+   in on anyone's behalf under any reading.
 3. **GPU contention** — one 6 GB card behind two ComfyUI instances, and
    ComfyUI runs one job at a time. The Studio cannot own that queue, because
    the harness renders too (§5.1). Show the real queue; send one job at a
@@ -2349,10 +2396,12 @@ Numbering is kept from July because server code cites it.
 
 New with the 2026-11-29 revision:
 
-8. **Python instead of Node and React (§4).** This revision changed a decision
-   the July plan called chosen. The reasons are in §4; it is his to confirm or
-   reverse before Phase 1.
-9. **Shell first, or chat first (§9)?**
-10. **The login question (§10 risk 2).** Whether to ask Anthropic before the
-    chat panel is public, and what to do about Claude in the chat until there
-    is an answer.
+8. **Python instead of Node and React (§4)** — **answered 2026-11-29:**
+   Python.
+9. **Which comes first, the chat or the rest of the page (§9)?** —
+   **answered 2026-11-29:** the chat.
+10. **The login question (§10 risk 2)** — **answered in principle
+    2026-11-29:** no subscription login offered, follow Anthropic's rules,
+    play it safe. **Still open:** asking Anthropic, before the chat panel is
+    public, whether a free local tool may start the user's own signed-in
+    Claude Code program for them.
