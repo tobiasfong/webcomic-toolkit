@@ -96,6 +96,60 @@ def load_font(path: str, size: int) -> ImageFont.FreeTypeFont:
     return f
 
 
+class MixedFont:
+    """A bubble font that falls back per character: CJK runs (kana, kanji, CJK punctuation) in a CJK font, the
+    rest in the bubble's own font, measured and drawn as one line. Made for an English bubble that carries a
+    Japanese phrase ("Good job! お疲れ様です。"): the English lettering font has no kana, so without this they
+    render as empty boxes. A line with no CJK in it measures and draws exactly as the primary font alone."""
+
+    def __init__(self, primary: ImageFont.FreeTypeFont, size: int):
+        self.primary, self.size = primary, int(size)
+        self._cjk = {}
+
+    def _font_for(self, run: str) -> ImageFont.FreeTypeFont:
+        if not is_wide(run[0]):
+            return self.primary
+        lang = "ja" if any(0x3040 <= ord(c) <= 0x30FF for c in run) else "zh"
+        if lang not in self._cjk:
+            self._cjk[lang] = load_font(resolve_font_path(lang), self.size)
+        return self._cjk[lang]
+
+    def runs(self, text: str) -> list[tuple[str, ImageFont.FreeTypeFont]]:
+        out: list[tuple[str, ImageFont.FreeTypeFont]] = []
+        for ch in text:
+            wide = is_wide(ch)
+            if out and is_wide(out[-1][0][0]) == wide:
+                out[-1] = (out[-1][0] + ch, out[-1][1])
+            else:
+                out.append((ch, None))
+        return [(s, self._font_for(s)) for s, _ in out]
+
+    def getlength(self, text: str) -> float:
+        return sum(f.getlength(s) for s, f in self.runs(text)) if text else 0.0
+
+    def getbbox(self, text: str):
+        x, top, bottom = 0.0, 0, 0
+        for s, f in self.runs(text):
+            b = f.getbbox(s)
+            top, bottom = min(top, b[1]), max(bottom, b[3])
+            x += f.getlength(s)
+        return (0, top, int(round(x)), bottom)
+
+    def draw(self, d, xy, text: str, fill):
+        """Draw `text` centered on xy, the way ImageDraw.text(anchor="mm") would."""
+        x = xy[0] - self.getlength(text) / 2
+        for s, f in self.runs(text):
+            d.text((x, xy[1]), s, font=f, fill=fill, anchor="lm")
+            x += f.getlength(s)
+
+
+def load_mixed(path: str, size: int, lang: str):
+    """The font a bubble measures and draws with: CJK languages use their own font as is; every other
+    language gets per-character CJK fallback."""
+    f = load_font(path, size)
+    return f if lang in ("ja", "zh", "ko") else MixedFont(f, size)
+
+
 # --- tokens and kinsoku ------------------------------------------------------
 
 NO_START = set("、。，．,.・：；:;？！?!ー」』）】〉》〕］｝\"”’'…‥〜～"
@@ -224,7 +278,12 @@ def _place_lines(lines: list[str], font, line_h: float) -> Layout:
     rects, items = [], []
     # Ink height of a line, measured once on caps and descenders so every line
     # in a bubble shares one box height.
-    asc_box = font.getbbox("Hg国")
+    # A mixed font measures the probe with its primary font unless a line really carries CJK, so plain lines
+    # keep exactly the box they had before the fallback existed.
+    probe = font
+    if isinstance(font, MixedFont) and not any(is_wide(c) for ln in lines for c in ln):
+        probe = font.primary
+    asc_box = probe.getbbox("Hg国")
     ink = asc_box[3] - asc_box[1]
     widths = []
     for i, ln in enumerate(lines):

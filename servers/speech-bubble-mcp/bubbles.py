@@ -136,7 +136,7 @@ def measure(bubble: dict, lang: str, frame: tuple[int, int], style: Style) -> Bo
     scale = float(bubble.get("scale", 1.15 if kind == "shout" else 1.0))
     px = max(8, int(round(px * scale)))
     path = lt.resolve_font_path(lang, bubble.get("font") or style.fonts.get(lang))
-    font = lt.load_font(path, px)
+    font = lt.load_mixed(path, px, lang)
     pad = px * style.pad_scale
     max_w = frame[0] * float(bubble.get("max_width", style.max_width))
     vertical = (lang == "ja" and style.vertical_ja and kind != "caption"
@@ -541,13 +541,16 @@ def draw(p: Placed, style: Style, seed=0):
 
 def _draw_text(img: Image.Image, p: Placed, ox: float, oy: float, color):
     b = p.body
-    font = lt.load_font(b.font_path, b.font_px * SS)
+    font = lt.load_mixed(b.font_path, b.font_px * SS, b.lang)
     d = ImageDraw.Draw(img)
     col = (*color, 255)
     for kind, s, x, y, rot in b.layout.items:
         X, Y = ox + x * SS, oy + y * SS
         if not rot:
-            d.text((X, Y), s, font=font, fill=col, anchor="mm")
+            if isinstance(font, lt.MixedFont):
+                font.draw(d, (X, Y), s, col)
+            else:
+                d.text((X, Y), s, font=font, fill=col, anchor="mm")
             continue
         size = int(b.font_px * SS * 1.6)
         tile = Image.new("RGBA", (size, size), (0, 0, 0, 0))

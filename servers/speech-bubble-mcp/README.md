@@ -123,6 +123,10 @@ motion, is plain as a still. A replaced hold frame shows on the next reload.
 - Optional: `scale` (a shout uses 1.15), `font`, `max_width`, `vertical` /
   `horizontal` to force Japanese one way.
 
+A bubble can mix scripts: in an English bubble, any Japanese or Chinese characters
+are drawn in the CJK font for that language and the rest in the bubble's font,
+so "Good job! お疲れ様です。" needs nothing special.
+
 An explicit newline in `text` is always kept: that is how a line is broken at
 the phrase the writer wants.
 

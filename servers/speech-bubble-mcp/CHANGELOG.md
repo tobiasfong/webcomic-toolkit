@@ -29,6 +29,13 @@ Lettering a whole episode: 87 shots, 127 bubbles.
 
 ### Changed
 
+- **One bubble can mix scripts.** An English bubble carrying a Japanese phrase
+  ("Good job! お疲れ様です。") drew the kana as empty boxes, because the English
+  lettering font has none. Bubbles in non-CJK languages now fall back per
+  character: kana, kanji and CJK punctuation are measured and drawn in the
+  CJK font, the rest in the bubble's own. Lines with no CJK in them measure
+  exactly as before (a test caught the first version making every bubble a
+  little taller, by measuring the line-height probe's 国 with the CJK font).
 - **Faster reading time.** A bubble is up for its characters at 24 a second
   (English) or 7 a second (CJK), never under 1.2 s, with no upper clamp, so a
   long caption gets its full time. Shots lead in 0.4 s (was 0.5), end 0.6 s
