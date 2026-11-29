@@ -23,12 +23,12 @@ requires-python = ">=3.10"
 keywords = ["mcp", "webcomic", "manga", "comics", "visual-novel", "anime"]
 dependencies = [
     "speech-bubble-mcp>=0.2.0",
-    "novel-translation-mcp",
-    "visual-novel-mcp",
-    "character-panel-mcp",
-    "webcomic-background-mcp",
-    "anime-production-mcp",
-    "music-generation-mcp",
+    "novel-translation-mcp>=0.1.0",
+    "visual-novel-mcp>=0.1.0",
+    "character-panel-mcp>=2.3.0",
+    "webcomic-background-mcp>=3.1.0",
+    "anime-production-mcp>=3.6.0",
+    "music-generation-mcp>=0.4.0",
 ]
 
 [project.urls]

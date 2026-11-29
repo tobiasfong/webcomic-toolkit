@@ -2,7 +2,7 @@
 #
 # Release: bump `version` in servers/anime-production-mcp/pyproject.toml and in
 # servers/anime-production-mcp/server.json (both "version" fields), commit, then
-#   git tag anime-production-v3.5.0 && git push origin anime-production-v3.5.0
+#   git tag anime-production-v3.6.0 && git push origin anime-production-v3.6.0
 # The first job refuses to run if the tag and the two files disagree.
 #
 # No secrets: PyPI accepts this workflow through Trusted Publishing (the

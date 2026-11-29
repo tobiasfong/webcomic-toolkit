@@ -8,7 +8,7 @@ This server lives in the [`webcomic-toolkit`](https://github.com/tobiasfong/webc
 monorepo (`servers/character-panel-mcp`) alongside its sibling servers from day one;
 releases are tagged `character-panel-mcp@vX.Y.Z`.
 
-## [Unreleased] — episodes of stills, from script to approved pictures
+## [2.3.0] — 2026-11-29 — episodes of stills, from script to approved pictures
 
 The first manga-video episode (87 stills) was reviewed on the 2.2.0 page and repaired by one-off scripts.
 What worked is now sixteen tools; what did not is written into each tool's description.

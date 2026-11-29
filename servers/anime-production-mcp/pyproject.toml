@@ -13,7 +13,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "anime-production-mcp"
-version = "3.5.0"
+version = "3.6.0"
 description = "Turn finished illustrations into an animated video cut to music with local LTX video generation on your own GPU, as an MCP server."
 readme = "README.md"
 license = "MIT"

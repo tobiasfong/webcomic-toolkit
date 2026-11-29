@@ -9,13 +9,13 @@
     "source": "github",
     "subfolder": "servers/anime-production-mcp"
   },
-  "version": "3.5.0",
+  "version": "3.6.0",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "anime-production-mcp",
-      "version": "3.5.0",
+      "version": "3.6.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
