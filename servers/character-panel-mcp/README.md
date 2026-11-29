@@ -1,5 +1,7 @@
 # Character & Panel Generator — MCP Server
 
+<!-- mcp-name: io.github.tobiasfong/character-panel -->
+
 A local [Model Context Protocol](https://modelcontextprotocol.io) server for **writers
 who aren't artists** — and for artists who'd rather not redraw the same character six
 times before page one. Whether you already have reference art, have a story and
@@ -305,6 +307,24 @@ Restart ComfyUI so it loads the node. Without it, matting falls back to `rembg` 
 `isnet-anime` (`WEBCOMIC_CHAR_REMBG_MODEL`).
 
 ## Step 4 — Set up this MCP server
+
+### From PyPI (simplest)
+
+ComfyUI, Klein and the matting models (Steps 1-3) are still required: the package is only this server, and
+it cannot install them for you. With ComfyUI set up and [uv](https://docs.astral.sh/uv/) installed, there is
+nothing to clone:
+
+```bash
+claude mcp add -s user character-panel -- uvx character-panel-mcp
+```
+
+Add `-e WEBCOMIC_CHAR_KLEIN_URL=...`, `-e COMFY_URL=...` or `-e WEBCOMIC_CHAR_KLEIN_DIR=...` before the `--` if
+your ComfyUIs are not at the defaults in the table below. Or `pip install character-panel-mcp` and register
+the `character-panel-mcp` command. Installed this way, the Character Bible (and each project's `style.txt`)
+goes to `~/character-panel-mcp/characters` and renders and episodes to `~/character-panel-mcp/output`;
+`WEBCOMIC_CHAR_ROOT` and `WEBCOMIC_CHAR_OUTPUT` move them.
+
+### From the repo
 
 ```bash
 git clone https://github.com/tobiasfong/webcomic-toolkit.git

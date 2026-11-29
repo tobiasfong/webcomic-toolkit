@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Packaging
+
+- **On PyPI as `anime-production-mcp`**, and listed in the MCP Registry as
+  `io.github.tobiasfong/anime-production`. `uvx anime-production-mcp` runs it
+  with nothing to clone; ComfyUI and the models are still yours to install.
+  Installed this way it keeps the shot library in
+  `~/anime-production-mcp/output`; a clone keeps writing where it always has.
+  Released by tag through `.github/workflows/publish-anime-production.yml`.
+
 **Japanese dialogue through VOICEVOX** (`tools/voice.py`, optional). Lines
 render to .wav from a local VOICEVOX engine, started on the GPU if it isn't
 already running, with speed, pitch and intonation exposed. `credits()` builds the

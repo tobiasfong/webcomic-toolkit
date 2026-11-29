@@ -13,6 +13,14 @@ releases are tagged `character-panel-mcp@vX.Y.Z`.
 The first manga-video episode (87 stills) was reviewed on the 2.2.0 page and repaired by one-off scripts.
 What worked is now sixteen tools; what did not is written into each tool's description.
 
+### Packaging
+
+- **On PyPI as `character-panel-mcp`**, and listed in the MCP Registry as
+  `io.github.tobiasfong/character-panel`. `uvx character-panel-mcp` runs it with nothing to clone (ComfyUI,
+  Klein and the matting models are still yours to install). Installed this way it keeps the bible and the
+  output in `~/character-panel-mcp/`; a clone keeps writing where it always has. Released by tag through
+  `.github/workflows/publish-character-panel.yml`.
+
 ### Added
 
 - **Episode tools**: `new_episode` (refuses any character not in the bible), `episode_status`,

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tobiasfong/music-generation",
+  "title": "Music Generation",
+  "description": "Generates songs and background music locally with ACE-Step, plus a beat grid for video cuts.",
+  "websiteUrl": "https://tobiasfong.github.io/projects/music-generation.html",
+  "repository": {
+    "url": "https://github.com/tobiasfong/webcomic-toolkit",
+    "source": "github",
+    "subfolder": "servers/music-generation-mcp"
+  },
+  "version": "0.4.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "music-generation-mcp",
+      "version": "0.4.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "COMFY_URL",
+          "description": "Address of ComfyUI. Default: http://127.0.0.1:8188",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_MUSIC_COMFY_DIR",
+          "description": "Folder of the ComfyUI install, for auto-launch and for installing the extend add-on. Default: C:\\AI\\ComfyUI_windows_portable",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_MUSIC_COMFY_LAUNCH",
+          "description": "Launcher script inside that folder. Default: run_nvidia_gpu.bat",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_MUSIC_AUTOLAUNCH",
+          "description": "Set 0 to require ComfyUI to be started by hand. Default: 1",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_MUSIC_TIMEOUT",
+          "description": "Seconds to wait for one generation. Default: 1800",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_MUSIC_OUTPUT",
+          "description": "Folder for the track library. Default: ~/music-generation-mcp/output",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

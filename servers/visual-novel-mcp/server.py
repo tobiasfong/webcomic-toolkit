@@ -511,5 +511,10 @@ def emit_sprites(project: str | None = None) -> dict:
     return {"project": slug, **result}
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point for the installed `visual-novel-mcp` command."""
     mcp.run()
+
+
+if __name__ == "__main__":
+    main()

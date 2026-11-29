@@ -20,6 +20,7 @@ import sys
 # Make imports work regardless of the working directory Claude Desktop launches us from
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mcp.server.fastmcp import FastMCP
+import _home
 import klein
 import world
 import citygen
@@ -28,7 +29,7 @@ import props
 mcp = FastMCP("webcomic-background-generator")
 
 # Where finished backgrounds are written
-OUTPUT_DIR = os.environ.get("WEBCOMIC_BG_OUTPUT", os.path.join(os.path.dirname(__file__), "output"))
+OUTPUT_DIR = os.environ.get("WEBCOMIC_BG_OUTPUT", os.path.join(_home.HOME, "output"))
 
 
 def _fail(e: Exception) -> str:
@@ -625,5 +626,10 @@ def edit_background(
             f"  source untouched: {image_path}")
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point for the installed `webcomic-background-mcp` command."""
     mcp.run()
+
+
+if __name__ == "__main__":
+    main()

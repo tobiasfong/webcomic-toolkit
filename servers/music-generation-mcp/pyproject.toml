@@ -1,0 +1,54 @@
+# The PyPI package. The repo layout is untouched: this folder IS the package
+# (package-dir maps music_generation_mcp to "."), so `python server.py` from a
+# clone and `uvx music-generation-mcp` from PyPI run the same files.
+#
+# Releasing: bump `version` here AND in server.json (both places), then push a
+# tag `music-generation-v<version>`. .github/workflows/publish-music-generation.yml
+# checks the three agree, builds, uploads to PyPI by Trusted Publishing and
+# publishes server.json to the MCP Registry. No token is stored anywhere.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "music-generation-mcp"
+version = "0.4.0"
+description = "Local song and background-music generation with ACE-Step on your own GPU through ComfyUI, with a beat grid for cutting video, as an MCP server."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Tobias Fong" }]
+requires-python = ">=3.10"
+keywords = ["mcp", "music", "ace-step", "comfyui", "audio", "beat-detection"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio",
+]
+# The mcp upper bound is load-bearing (see requirements.txt): mcp 2.0 removed
+# mcp.server.fastmcp, which this server imports.
+dependencies = [
+    "mcp>=1.2.0,<2",
+    "requests>=2.31.0",
+    "numpy>=1.24.0",
+    "soundfile>=0.12.0",
+]
+
+[project.urls]
+Homepage = "https://tobiasfong.github.io/projects/music-generation.html"
+Repository = "https://github.com/tobiasfong/webcomic-toolkit/tree/master/servers/music-generation-mcp"
+Changelog = "https://github.com/tobiasfong/webcomic-toolkit/blob/master/servers/music-generation-mcp/CHANGELOG.md"
+
+[project.scripts]
+music-generation-mcp = "music_generation_mcp.server:main"
+# Copies the ace_extend ComfyUI add-on (extend_track needs it) into ComfyUI.
+music-generation-install-nodes = "music_generation_mcp.tools.install_comfy_nodes:main"
+
+# tools/ is imported at runtime (beats). comfy_nodes/ is NOT read by the server:
+# it is a ComfyUI custom node that users copy into ComfyUI, so it ships as
+# package data for the install-nodes command above to copy from.
+[tool.setuptools]
+packages = ["music_generation_mcp", "music_generation_mcp.tools"]
+package-dir = { "music_generation_mcp" = ".", "music_generation_mcp.tools" = "tools" }
+
+[tool.setuptools.package-data]
+music_generation_mcp = ["comfy_nodes/ace_extend/*.py"]

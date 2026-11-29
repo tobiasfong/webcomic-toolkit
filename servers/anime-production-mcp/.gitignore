@@ -21,3 +21,8 @@ output/
 # Frames spilled while debugging an assembly run.
 _frames/
 *_preview.png
+
+# Package build artifacts (python -m build)
+*.egg-info/
+build/
+dist/

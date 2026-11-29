@@ -1,5 +1,7 @@
 # Novel Translation MCP
 
+<!-- mcp-name: io.github.tobiasfong/novel-translation -->
+
 A local [Model Context Protocol](https://modelcontextprotocol.io) server that answers
 **narrow, targeted questions about a novel manuscript** instead of ever putting the
 whole document in context.
@@ -198,6 +200,21 @@ lesson learned the hard way.
 Requirements: Python 3.10+, no GPU needed (CPU-only, matches the rest of the
 ecosystem's non-ComfyUI servers).
 
+### From PyPI (simplest)
+
+With [uv](https://docs.astral.sh/uv/) installed, there is nothing to clone:
+
+```bash
+claude mcp add -s user novel-translation -- uvx novel-translation-mcp
+```
+
+or `pip install novel-translation-mcp` and register the `novel-translation-mcp`
+command. Installed this way, the project registry (`projects.json`) lives in
+`~/novel-translation-mcp/`; each project's state still goes where its
+`state_dir` points. The packaged copy serves the generic `WORKFLOW.md`.
+
+### From the repo
+
 ```
 cd servers/novel-translation-mcp
 python -m venv .venv
@@ -252,7 +269,7 @@ re-run: registration is idempotent, and glossary seeding skips terms already pre
 | Var | Default | Purpose |
 |---|---|---|
 | `NOVEL_MCP_DEFAULT_PROJECT` | (unset — falls back to the sole registered project) | Which project a tool call uses when `project` is omitted |
-| `NOVEL_MCP_PROJECTS_FILE` | `projects.json` next to this server | Where the project registry lives |
+| `NOVEL_MCP_PROJECTS_FILE` | `projects.json` next to this server (`~/novel-translation-mcp/projects.json` when installed from PyPI) | Where the project registry lives |
 
 ### Register with your MCP client
 

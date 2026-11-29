@@ -26,3 +26,8 @@ tools/test_*.py
 Thumbs.db
 .vscode/
 .idea/
+
+# Package build artifacts (python -m build)
+*.egg-info/
+build/
+dist/

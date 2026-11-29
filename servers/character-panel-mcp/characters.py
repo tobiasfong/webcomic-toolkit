@@ -62,9 +62,12 @@ import json
 import shutil
 import datetime
 
+import _home
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 # Root that holds per-project character folders. Each project is a subfolder.
-CHAR_ROOT = os.environ.get("WEBCOMIC_CHAR_ROOT", os.path.join(_HERE, "characters"))
+# Installed from PyPI, the default is ~/character-panel-mcp/characters (see _home.py).
+CHAR_ROOT = os.environ.get("WEBCOMIC_CHAR_ROOT", os.path.join(_home.HOME, "characters"))
 # Project used when a caller doesn't specify one.
 DEFAULT_PROJECT = os.environ.get("WEBCOMIC_CHAR_PROJECT", "default")
 

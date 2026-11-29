@@ -1,5 +1,7 @@
 # Webcomic Background Generator — MCP Server
 
+<!-- mcp-name: io.github.tobiasfong/webcomic-background -->
+
 A local [Model Context Protocol](https://modelcontextprotocol.io) server that generates
 **background art for comic panels** — Ming-dynasty cities, gothic hive cities, medieval
 dungeons, whatever your story needs — in a crisp inked manhwa style, wrapping
@@ -182,6 +184,24 @@ by hand under `ComfyUI/models/`:
 
 ## Step 3 — Set up this MCP server
 
+### From PyPI (simplest)
+
+ComfyUI and the Klein models (Steps 1-2) are still required: the package is only this server, and it cannot
+install them for you. With those in place and [uv](https://docs.astral.sh/uv/) installed, there is nothing to
+clone:
+
+```bash
+claude mcp add -s user webcomic-background -- uvx webcomic-background-mcp
+```
+
+Add `-e WEBCOMIC_BG_KLEIN_URL=...` or `-e WEBCOMIC_BG_KLEIN_DIR=...` before the `--` if your Klein ComfyUI is
+not at the defaults in the table below. Or `pip install webcomic-background-mcp` and register the
+`webcomic-background-mcp` command. Installed this way, the world bible (and each project's `style.txt`) goes to
+`~/webcomic-background-mcp/world` and finished plates to `~/webcomic-background-mcp/output`; `WEBCOMIC_BG_WORLD`
+and `WEBCOMIC_BG_OUTPUT` move them. `setup_models.py` (the model downloader) is a script for a clone.
+
+### From the repo
+
 This server lives in the `webcomic-toolkit` monorepo — clone the whole repo, but you
 only need to install this one server's dependencies:
 
@@ -266,6 +286,7 @@ supplies the *style*; your library supplies the *structure*.
 | `WEBCOMIC_BG_KLEIN_LAUNCH_TIMEOUT` | `180` | Seconds to wait for it to come up |
 | `WEBCOMIC_BG_KLEIN_MODEL` / `_TE` / `_VAE` | the INT8 files above | Swap in the FP8, NVFP4 or bf16 builds |
 | `WEBCOMIC_BG_OUTPUT` | `./output` | Where finished PNGs are written |
+| `WEBCOMIC_BG_WORLD` | `./world` | Where the world bible is stored |
 | `WEBCOMIC_BG_PROJECT` | `default` | Default project (World Builder namespace) |
 
 ## Troubleshooting

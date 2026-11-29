@@ -1,6 +1,7 @@
 """Install this server's ComfyUI add-on (comfy_nodes/ace_extend) into ComfyUI's custom_nodes folder.
 
     python tools/install_comfy_nodes.py [ComfyUI root]
+    music-generation-install-nodes [ComfyUI root]      # when installed from PyPI
 
 The root defaults to WEBCOMIC_MUSIC_COMFY_DIR (the portable install that holds ComfyUI/). The add-on is COPIED,
 not linked (a Windows symlink needs admin rights), so rerun this after editing comfy_nodes/. ComfyUI must be
@@ -28,7 +29,12 @@ def install(comfy_root: str) -> str:
     return dst
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Also the installed `music-generation-install-nodes` command."""
     root = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("WEBCOMIC_MUSIC_COMFY_DIR",
                                                                   r"C:\AI\ComfyUI_windows_portable")
     print("installed:", install(root), "-- restart ComfyUI to load it")
+
+
+if __name__ == "__main__":
+    main()

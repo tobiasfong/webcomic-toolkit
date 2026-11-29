@@ -1,6 +1,7 @@
 """
 projects.py — the VN project registry (projects.json, gitignored: it holds
-project names and local paths, and the repo is public).
+project names and local paths, and the repo is public). Installed from PyPI it
+lives in ~/visual-novel-mcp/ instead of next to this file.
 
 A project entry:
 {
@@ -20,7 +21,14 @@ import json
 import re
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-PROJECTS_PATH = os.path.join(_HERE, "projects.json")
+# requirements.txt ships with the repo but not in the package, so its presence
+# tells a cloned server from an installed one. Installed (pip, uvx), this
+# folder is inside the Python environment, which an upgrade replaces, so the
+# registry goes to ~/visual-novel-mcp/ instead. Game trees and state dirs are
+# wherever each project's entry points, in either mode.
+IN_REPO = os.path.isfile(os.path.join(_HERE, "requirements.txt"))
+HOME = _HERE if IN_REPO else os.path.join(os.path.expanduser("~"), "visual-novel-mcp")
+PROJECTS_PATH = os.path.join(HOME, "projects.json")
 
 
 class ProjectError(ValueError):

@@ -63,7 +63,10 @@ import characters as ch  # noqa: E402
 import klein_workflow as kw  # noqa: E402
 
 # Where an episode goes by default: this server's output (the author's rule: images go there).
-OUTPUT_ROOT = os.path.join(ROOT, "output")
+# Installed from PyPI that is ~/character-panel-mcp/output (or WEBCOMIC_CHAR_OUTPUT), the same folder server.py uses.
+import _home  # noqa: E402
+OUTPUT_ROOT = (os.path.join(ROOT, "output") if _home.IN_REPO else
+               os.environ.get("WEBCOMIC_CHAR_OUTPUT", os.path.join(_home.HOME, "output")))
 
 LOCK = threading.RLock()
 STATUSES = ("todo", "queued", "rendering", "review", "reroll", "fix", "approved")

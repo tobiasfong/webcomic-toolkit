@@ -1,0 +1,67 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tobiasfong/character-panel",
+  "title": "Character Panel",
+  "description": "Character bible, new poses and panels for comics, rendered with FLUX 3 Klein on local ComfyUI.",
+  "websiteUrl": "https://tobiasfong.github.io/projects/character-panel.html",
+  "repository": {
+    "url": "https://github.com/tobiasfong/webcomic-toolkit",
+    "source": "github",
+    "subfolder": "servers/character-panel-mcp"
+  },
+  "version": "2.3.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "character-panel-mcp",
+      "version": "2.3.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "WEBCOMIC_CHAR_KLEIN_URL",
+          "description": "Address of the Klein ComfyUI that renders the figures. Default: http://127.0.0.1:8189",
+          "isRequired": false
+        },
+        {
+          "name": "COMFY_URL",
+          "description": "Address of the main ComfyUI, used for matting. Default: http://127.0.0.1:8188",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_CHAR_KLEIN_DIR",
+          "description": "Folder of the Klein ComfyUI, to start it from on first use. Default: C:/AI/ComfyUI_flux3",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_CHAR_COMFY_DIR",
+          "description": "Folder of the main ComfyUI, to start it from on first use. Default: C:/AI/ComfyUI_windows_portable",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_CHAR_AUTOLAUNCH",
+          "description": "Set 0 to require a ComfyUI you started yourself instead of launching it. Default: 1",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_CHAR_ROOT",
+          "description": "Folder for the Character Bible. Default: ~/character-panel-mcp/characters",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_CHAR_OUTPUT",
+          "description": "Folder for renders and episodes. Default: ~/character-panel-mcp/output",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_CHAR_PROJECT",
+          "description": "Project used when a call names none. Default: default",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

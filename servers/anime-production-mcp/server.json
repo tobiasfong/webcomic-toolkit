@@ -1,0 +1,115 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tobiasfong/anime-production",
+  "title": "Anime Production",
+  "description": "Animates finished artwork into a video cut to music with local LTX video on your GPU.",
+  "websiteUrl": "https://tobiasfong.github.io/projects/anime-production.html",
+  "repository": {
+    "url": "https://github.com/tobiasfong/webcomic-toolkit",
+    "source": "github",
+    "subfolder": "servers/anime-production-mcp"
+  },
+  "version": "3.5.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "anime-production-mcp",
+      "version": "3.5.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "COMFY_URL",
+          "description": "Address of the main ComfyUI. Default: http://127.0.0.1:8188",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_ANIME_COMFY_DIR",
+          "description": "Folder of the main ComfyUI install, for auto-launch. Default: C:\\AI\\ComfyUI_windows_portable",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_ANIME_AUTOLAUNCH",
+          "description": "Set 0 to require ComfyUI to be started by hand. Default: 1",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_ANIME_TIMEOUT",
+          "description": "Seconds to wait for one generation. Default: 1800",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_ANIME_OUTPUT",
+          "description": "Folder for the shot library. Default: ~/anime-production-mcp/output",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_ANIME_FFMPEG",
+          "description": "Path to an ffmpeg binary. Needed only by assemble_video, and only if ffmpeg is not on PATH.",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_ANIME_KLEIN_URL",
+          "description": "Address of the Klein ComfyUI that renders video and edits. Default: http://127.0.0.1:8189",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_ANIME_KLEIN_DIR",
+          "description": "Folder of the Klein ComfyUI install, for auto-launch. Default: C:\\AI\\ComfyUI_flux3",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_ANIME_KLEIN_AUTOLAUNCH",
+          "description": "Set 0 to require the Klein ComfyUI to be started by hand. Default: 1",
+          "isRequired": false
+        },
+        {
+          "name": "HF_API_KEY_ID",
+          "description": "Higgsfield API key id. Needed only by the paid cloud-video tools (animate_shot_cloud, edit_shot_cloud).",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "HF_API_KEY_SECRET",
+          "description": "Higgsfield API key secret, paired with HF_API_KEY_ID. Paid cloud-video tools only.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "HF_CREDENTIALS",
+          "description": "Both halves as id:secret, instead of the two variables above. Paid cloud-video tools only.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "WEBCOMIC_ANIME_HF_URL",
+          "description": "Higgsfield API root. Default: https://api.higgsfield.ai",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_VOICEVOX_URL",
+          "description": "Address of a local VOICEVOX engine, for Japanese dialogue. Default: http://127.0.0.1:50021",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_VOICEVOX_ENGINE",
+          "description": "Path to the VOICEVOX engine executable, started if nothing answers.",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_ANIME_RIFE",
+          "description": "Path to a RIFE frame-interpolation executable, for the retime tool.",
+          "isRequired": false
+        },
+        {
+          "name": "WEBCOMIC_ANIME_RIFE_MODEL",
+          "description": "RIFE model folder name. Default: rife-v4.6",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

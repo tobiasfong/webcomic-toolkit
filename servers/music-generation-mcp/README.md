@@ -1,5 +1,7 @@
 # music-generation-mcp
 
+<!-- mcp-name: io.github.tobiasfong/music-generation -->
+
 Local BGM and vocal theme-song generation for the webcomic/anime pipeline, via
 ComfyUI's native **ACE-Step** support. Hands back a lossless `.flac` and a
 Remotion-ready `.mp3` from one generation pass.
@@ -74,6 +76,33 @@ from [`Comfy-Org/ACE-Step_ComfyUI_repackaged`](https://huggingface.co/Comfy-Org/
 into `checkpoints/`, 7.7 GB.
 
 ## Install
+
+### From PyPI (simplest)
+
+With [uv](https://docs.astral.sh/uv/) installed, there is nothing to clone:
+
+```bash
+claude mcp add -s user music-generation -- uvx music-generation-mcp
+```
+
+or `pip install music-generation-mcp` and register the `music-generation-mcp`
+command. The package is the server only. **It does not include ComfyUI or the
+ACE-Step model files**: ComfyUI 0.25+ and the files listed under "Models" above
+are still required, and `COMFY_URL` / `WEBCOMIC_MUSIC_COMFY_DIR` point the
+server at them. Installed this way, the track library goes to
+`~/music-generation-mcp/output`.
+
+`extend_track` also needs a small ComfyUI add-on. The package carries it; copy
+it into ComfyUI with
+
+```bash
+music-generation-install-nodes "C:/path/to/ComfyUI_windows_portable"
+```
+
+(the folder that holds `ComfyUI/`; it defaults to `WEBCOMIC_MUSIC_COMFY_DIR`),
+then restart ComfyUI. Everything else works without the add-on.
+
+### From the repo
 
 ```bash
 cd servers/music-generation-mcp
@@ -209,7 +238,7 @@ exact by construction. Detection is for reference tracks and outside audio.
 | `WEBCOMIC_MUSIC_COMFY_LAUNCH` | `run_nvidia_gpu.bat` | Launcher script. |
 | `WEBCOMIC_MUSIC_AUTOLAUNCH` | `1` | Set `0` to require ComfyUI already running. |
 | `WEBCOMIC_MUSIC_TIMEOUT` | `1800` | Seconds to wait for one generation. |
-| `WEBCOMIC_MUSIC_OUTPUT` | `./output` | Track library root. |
+| `WEBCOMIC_MUSIC_OUTPUT` | `./output` | Track library root (`~/music-generation-mcp/output` when installed from PyPI). |
 
 There is no ffmpeg setting. `extract_beats` reads audio through `soundfile`, so
 there is no binary to point at.

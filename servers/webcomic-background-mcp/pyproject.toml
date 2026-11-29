@@ -1,0 +1,56 @@
+# The PyPI package. The repo layout is untouched: this folder IS the package
+# (package-dir maps webcomic_background_mcp to "." and its tools/ folder to
+# webcomic_background_mcp.tools), so `python server.py` from a clone and
+# `uvx webcomic-background-mcp` from PyPI run the same files.
+#
+# Releasing: bump `version` here AND in server.json (both places), then push a
+# tag `webcomic-background-v<version>`. .github/workflows/publish-webcomic-background.yml
+# checks the three agree, builds, uploads to PyPI by Trusted Publishing and
+# publishes server.json to the MCP Registry. No token is stored anywhere.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "webcomic-background-mcp"
+version = "3.1.0"
+description = "Comic-panel backgrounds and a consistent world bible, rendered with FLUX 3 Klein on a local ComfyUI, as an MCP server."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Tobias Fong" }]
+requires-python = ">=3.10"
+keywords = ["mcp", "comics", "manga", "webcomic", "backgrounds", "comfyui", "flux"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Graphics",
+]
+# The mcp upper bound is load-bearing (see requirements.txt): mcp 2.0 removed
+# mcp.server.fastmcp, which this server imports. ComfyUI and the Klein models
+# are NOT part of the package; the README says how to set them up.
+dependencies = [
+    "mcp>=1.2.0,<2",
+    "requests>=2.31.0",
+    "pillow>=10.0.0",
+    "numpy>=1.24.0",
+    "opencv-python-headless>=4.8.0",
+    "imageio-ffmpeg>=0.4.9",
+]
+
+[project.urls]
+Homepage = "https://tobiasfong.github.io/projects/mcp-background.html"
+Repository = "https://github.com/tobiasfong/webcomic-toolkit/tree/master/servers/webcomic-background-mcp"
+Changelog = "https://github.com/tobiasfong/webcomic-toolkit/blob/master/servers/webcomic-background-mcp/CHANGELOG.md"
+
+[project.scripts]
+webcomic-background-mcp = "webcomic_background_mcp.server:main"
+
+# server.py puts this folder on sys.path, so its modules import by plain name
+# (`import klein`) and grade_plate imports tools/grade.py the same way; the
+# package entries below are what carry those files into the wheel.
+[tool.setuptools]
+packages = ["webcomic_background_mcp", "webcomic_background_mcp.tools"]
+
+[tool.setuptools.package-dir]
+webcomic_background_mcp = "."
+"webcomic_background_mcp.tools" = "tools"

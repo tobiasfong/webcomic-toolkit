@@ -1,5 +1,7 @@
 # visual-novel-mcp
 
+<!-- mcp-name: io.github.tobiasfong/visual-novel -->
+
 Branching visual-novel production server for Ren'Py projects built from
 webcomic-toolkit assets: a scene database with cross-session continuity, a
 branch-graph validator, and the sprite manifest (one whole body per
@@ -80,6 +82,24 @@ ignored). Scene scripts are full of character and world names — never let
 them reach git.
 
 ## Setup
+
+### From PyPI (simplest)
+
+With [uv](https://docs.astral.sh/uv/) installed, there is nothing to clone:
+
+```bash
+claude mcp add -s user visual-novel -- uvx visual-novel-mcp
+```
+
+or `pip install visual-novel-mcp` and register the `visual-novel-mcp`
+command. Installed this way, the project registry (`projects.json`) lives in
+`~/visual-novel-mcp/`; each project's game tree and state still go where its
+registry entry points. The package is the server only. The author-run scripts
+under `tools/` (build, audits, image install and conversion, story map), the
+`snippets/` and the `examples/` stay in the repo, and need
+`python-docx`, `pyoxipng` and the other packages in `requirements.txt`.
+
+### From the repo
 
 ```
 python -m venv .venv

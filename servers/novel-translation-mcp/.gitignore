@@ -14,3 +14,7 @@ __pycache__/
 # lint.py both already describe it as private). Contains the author's cast,
 # per-character register rules and plot beats.
 TRANSLATION-LESSONS.md
+# Package build artifacts (python -m build)
+*.egg-info/
+build/
+dist/

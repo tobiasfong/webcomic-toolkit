@@ -1,0 +1,49 @@
+# The PyPI package. The repo layout is untouched: this folder IS the package
+# (package-dir maps visual_novel_mcp to "."), so `python server.py` from a
+# clone and `uvx visual-novel-mcp` from PyPI run the same files.
+#
+# Releasing: bump `version` here AND in server.json (both places), then push a
+# tag `visual-novel-v<version>`. .github/workflows/publish-visual-novel.yml
+# checks the three agree, builds, uploads to PyPI by Trusted Publishing and
+# publishes server.json to the MCP Registry. No token is stored anywhere.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "visual-novel-mcp"
+version = "0.1.0"
+description = "Branching visual-novel production for Ren'Py: scene database, branch-graph validator and sprite manifest, as an MCP server."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Tobias Fong" }]
+requires-python = ">=3.10"
+keywords = ["mcp", "visual-novel", "renpy", "branching-story", "sprites"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Games/Entertainment",
+]
+# The mcp upper bound is load-bearing (see requirements.txt): mcp 2.0 removed
+# mcp.server.fastmcp, which this server imports. The server needs only mcp and
+# Pillow; python-docx and pyoxipng in requirements.txt are for the author-run
+# scripts under tools/, which are not part of the package.
+dependencies = [
+    "mcp>=1.2.0,<2",
+    "Pillow>=10.0",
+]
+
+[project.urls]
+Homepage = "https://tobiasfong.github.io/projects/visual-novel.html"
+Repository = "https://github.com/tobiasfong/webcomic-toolkit/tree/master/servers/visual-novel-mcp"
+
+[project.scripts]
+visual-novel-mcp = "visual_novel_mcp.server:main"
+
+[tool.setuptools]
+packages = ["visual_novel_mcp"]
+package-dir = { "visual_novel_mcp" = "." }
+
+# server.py reads WORKFLOW.md at import and serves it as the instructions.
+[tool.setuptools.package-data]
+visual_novel_mcp = ["WORKFLOW.md"]

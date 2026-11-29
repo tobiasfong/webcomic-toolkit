@@ -16,3 +16,8 @@ script_drafts/
 ~$*
 *.tmp
 *.wbk
+
+# Package build artifacts (python -m build)
+*.egg-info/
+build/
+dist/

@@ -61,6 +61,8 @@ import uuid
 import requests
 from PIL import Image, ImageFilter
 
+import _home
+
 KLEIN_URL = os.environ.get("WEBCOMIC_BG_KLEIN_URL", "http://127.0.0.1:8189")
 KLEIN_DIR = os.environ.get("WEBCOMIC_BG_KLEIN_DIR", r"C:\AI\ComfyUI_flux3")
 KLEIN_PORT = KLEIN_URL.rsplit(":", 1)[-1].split("/")[0]
@@ -81,7 +83,10 @@ VAE = os.environ.get("WEBCOMIC_BG_KLEIN_VAE", "flux2-vae.safetensors")
 STYLE = ("Manhwa illustration, crisp black outlines and hard-edged flat color, "
          "every edge in sharp focus.")
 
-WORLD_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "world")
+# Where each project's style.txt lives: the same folder as the world bible. A clone keeps it beside the code as it
+# always has; installed, it follows world.WORLD_ROOT (WEBCOMIC_BG_WORLD, else ~/webcomic-background-mcp/world).
+WORLD_ROOT = (os.path.join(_home.BASE, "world") if _home.IN_REPO else
+              os.environ.get("WEBCOMIC_BG_WORLD", os.path.join(_home.HOME, "world")))
 
 
 def style_for(project: str | None) -> str:

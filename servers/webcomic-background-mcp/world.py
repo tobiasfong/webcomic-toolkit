@@ -40,9 +40,11 @@ import json
 import shutil
 import datetime
 
+import _home
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 # Root that holds per-project canon folders. Each project is a subfolder.
-WORLD_ROOT = os.environ.get("WEBCOMIC_BG_WORLD", os.path.join(_HERE, "world"))
+WORLD_ROOT = os.environ.get("WEBCOMIC_BG_WORLD", os.path.join(_home.HOME, "world"))
 # Project used when a caller doesn't specify one.
 DEFAULT_PROJECT = os.environ.get("WEBCOMIC_BG_PROJECT", "default")
 

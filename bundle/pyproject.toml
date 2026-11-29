@@ -1,0 +1,42 @@
+# The "everything" package: no server code of its own, just the seven server
+# packages as dependencies plus the `webcomic-toolkit` command that registers
+# them with a client (webcomic_toolkit/cli.py).
+#
+# Releasing: bump `version`, and raise a server's lower bound below when the
+# bundle should require that server's newer release, then push a tag
+# `webcomic-toolkit-v<version>`. .github/workflows/publish-webcomic-toolkit.yml
+# uploads it by PyPI Trusted Publishing. Release it only after every server it
+# names is already on PyPI, or installing it fails.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "webcomic-toolkit"
+version = "0.1.0"
+description = "Every MCP server in the webcomic toolkit in one install, plus a command that registers them with your AI client."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Tobias Fong" }]
+requires-python = ">=3.10"
+keywords = ["mcp", "webcomic", "manga", "comics", "visual-novel", "anime"]
+dependencies = [
+    "speech-bubble-mcp>=0.2.0",
+    "novel-translation-mcp",
+    "visual-novel-mcp",
+    "character-panel-mcp",
+    "webcomic-background-mcp",
+    "anime-production-mcp",
+    "music-generation-mcp",
+]
+
+[project.urls]
+Homepage = "https://tobiasfong.github.io/"
+Repository = "https://github.com/tobiasfong/webcomic-toolkit"
+
+[project.scripts]
+webcomic-toolkit = "webcomic_toolkit.cli:main"
+
+[tool.setuptools]
+packages = ["webcomic_toolkit"]

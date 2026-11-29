@@ -1,0 +1,62 @@
+# The PyPI package. The repo layout is untouched: this folder IS the package
+# (package-dir maps character_panel_mcp to "." and its tools/ folder to
+# character_panel_mcp.tools), so `python server.py` from a clone and
+# `uvx character-panel-mcp` from PyPI run the same files.
+#
+# Releasing: bump `version` here AND in server.json (both places), then push a
+# tag `character-panel-v<version>`. .github/workflows/publish-character-panel.yml
+# checks the three agree, builds, uploads to PyPI by Trusted Publishing and
+# publishes server.json to the MCP Registry. No token is stored anywhere.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "character-panel-mcp"
+version = "2.3.0"
+description = "Character bible, new poses and finished panels for comics and manga videos, rendered with FLUX 3 Klein on a local ComfyUI, as an MCP server."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Tobias Fong" }]
+requires-python = ">=3.10"
+keywords = ["mcp", "comics", "manga", "webcomic", "comfyui", "flux", "character-design"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Graphics",
+]
+# The mcp upper bound is load-bearing (see requirements.txt): mcp 2.0 removed
+# mcp.server.fastmcp, which this server imports. ComfyUI and the Klein and
+# matting models are NOT part of the package; the README says how to set them up.
+dependencies = [
+    "mcp>=1.2.0,<2",
+    "requests>=2.31.0",
+    "pillow>=10.0.0",
+    "rembg>=2.0.50",
+    "onnxruntime>=1.16.0",
+    "OpenEXR>=3.3.0",
+    "numpy>=2.0.0",
+    "scipy>=1.11",
+    "opencv-python-headless>=4.8",
+]
+
+[project.urls]
+Homepage = "https://tobiasfong.github.io/projects/character-panel.html"
+Repository = "https://github.com/tobiasfong/webcomic-toolkit/tree/master/servers/character-panel-mcp"
+Changelog = "https://github.com/tobiasfong/webcomic-toolkit/blob/master/servers/character-panel-mcp/CHANGELOG.md"
+
+[project.scripts]
+character-panel-mcp = "character_panel_mcp.server:main"
+
+# server.py puts this folder on sys.path, so its modules and tools/ import by
+# plain name (`import episode`, `from tools import still_fix`); the package
+# entries below are what carry those files into the wheel.
+[tool.setuptools]
+packages = ["character_panel_mcp", "character_panel_mcp.tools"]
+
+[tool.setuptools.package-dir]
+character_panel_mcp = "."
+"character_panel_mcp.tools" = "tools"
+
+[tool.setuptools.package-data]
+"character_panel_mcp.tools" = ["review_page.html"]

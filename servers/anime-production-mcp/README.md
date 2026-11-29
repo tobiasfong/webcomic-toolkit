@@ -1,5 +1,7 @@
 # anime-production-mcp
 
+<!-- mcp-name: io.github.tobiasfong/anime-production -->
+
 Turn finished illustrations into an animated video cut to music — entirely
 locally, no subscription, no watermark.
 
@@ -357,6 +359,25 @@ and no holds on the last frame.
 
 ## Install
 
+### From PyPI (simplest)
+
+With [uv](https://docs.astral.sh/uv/) installed, there is nothing to clone:
+
+```bash
+claude mcp add -s user anime-production -- uvx anime-production-mcp
+```
+
+or `pip install anime-production-mcp` and register the `anime-production-mcp`
+command. The package is the server only. **It does not include ComfyUI or any
+model**: the Klein ComfyUI, the LTX-2.5 and FLUX 3 Klein files (see "Models"
+below) and an ffmpeg for `assemble_video` still have to be installed on your
+machine, and the `WEBCOMIC_ANIME_*` variables below point the server at them.
+The paid Higgsfield tools need `HF_API_KEY_ID` and `HF_API_KEY_SECRET` (add
+them with `-e` on the command above); nothing else is required. Installed this
+way, the shot library goes to `~/anime-production-mcp/output`.
+
+### From the repo
+
 ```bash
 python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r requirements.txt
@@ -425,7 +446,7 @@ FLUX.1 Kontext, the model this replaced, is retired; see the CHANGELOG.
 | `WEBCOMIC_ANIME_COMFY_DIR` | `C:\AI\ComfyUI_windows_portable` |
 | `WEBCOMIC_ANIME_AUTOLAUNCH` | `1` |
 | `WEBCOMIC_ANIME_TIMEOUT` | `1800` |
-| `WEBCOMIC_ANIME_OUTPUT` | `./output` |
+| `WEBCOMIC_ANIME_OUTPUT` | `./output` (`~/anime-production-mcp/output` when installed from PyPI) |
 | `WEBCOMIC_ANIME_FFMPEG` | first on `PATH` — only `assemble_video` needs it |
 | `WEBCOMIC_ANIME_KLEIN_URL` | `http://127.0.0.1:8189` |
 | `WEBCOMIC_ANIME_KLEIN_DIR` | `C:\AI\ComfyUI_flux3` |

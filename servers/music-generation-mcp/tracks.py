@@ -27,7 +27,13 @@ import shutil
 import time
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-OUTPUT_ROOT = os.environ.get("WEBCOMIC_MUSIC_OUTPUT", os.path.join(BASE, "output"))
+# requirements.txt ships with the repo but not in the package, so its presence
+# tells a cloned server from an installed one. Installed, the package folder is
+# inside the Python environment, which an upgrade replaces, so the track
+# library goes to ~/music-generation-mcp/output instead.
+IN_REPO = os.path.isfile(os.path.join(BASE, "requirements.txt"))
+HOME = BASE if IN_REPO else os.path.join(os.path.expanduser("~"), "music-generation-mcp")
+OUTPUT_ROOT = os.environ.get("WEBCOMIC_MUSIC_OUTPUT", os.path.join(HOME, "output"))
 MANIFEST = os.path.join(OUTPUT_ROOT, "tracks.json")
 
 

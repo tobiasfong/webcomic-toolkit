@@ -11,6 +11,14 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [3.1.0] — 2026-11-27 — a project's own style
 
+### Packaging
+
+- **On PyPI as `webcomic-background-mcp`**, and listed in the MCP Registry as
+  `io.github.tobiasfong/webcomic-background`. `uvx webcomic-background-mcp` runs it with nothing to clone
+  (ComfyUI and the Klein models are still yours to install). Installed this way it keeps the world bible and
+  the output in `~/webcomic-background-mcp/`; a clone keeps writing where it always has. Released by tag
+  through `.github/workflows/publish-webcomic-background.yml`.
+
 ### Added
 
 - **Per-project style.** `klein.style_for(project)` reads `world/<project>/style.txt` (kept with

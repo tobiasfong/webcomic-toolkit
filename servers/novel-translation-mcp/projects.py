@@ -2,7 +2,8 @@
 projects.py — the project registry: maps a short slug (e.g. "my_novel") to
 manuscripts per language PER VOLUME, plus a state directory.
 
-Registry file: projects.json, next to this server's code — same idea as
+Registry file: projects.json, next to this server's code (or in
+~/novel-translation-mcp/ when installed from PyPI) — same idea as
 world.py's WORLD_ROOT living inside the background-mcp repo. Gitignored: it's
 user-specific data (story titles, personal file paths), not shipped code.
 
@@ -41,7 +42,13 @@ import re
 import json
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-PROJECTS_FILE = os.environ.get("NOVEL_MCP_PROJECTS_FILE", os.path.join(_HERE, "projects.json"))
+# requirements.txt ships with the repo but not in the package, so its presence
+# tells a cloned server from an installed one. Installed (pip, uvx), this
+# folder is inside the Python environment, which an upgrade replaces, so the
+# registry goes to ~/novel-translation-mcp/ instead.
+IN_REPO = os.path.isfile(os.path.join(_HERE, "requirements.txt"))
+HOME = _HERE if IN_REPO else os.path.join(os.path.expanduser("~"), "novel-translation-mcp")
+PROJECTS_FILE = os.environ.get("NOVEL_MCP_PROJECTS_FILE", os.path.join(HOME, "projects.json"))
 
 
 class ProjectError(RuntimeError):

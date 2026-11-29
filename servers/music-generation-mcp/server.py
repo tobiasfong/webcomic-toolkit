@@ -31,13 +31,20 @@ it rather than let it be discovered the hard way:
 """
 
 import os
+import sys
 
 from mcp.server.fastmcp import FastMCP
 
-import ace_workflow as aw
-import comfy
-import tracks as tk
-from tools import beats
+# The sibling modules import each other by plain name. Run from the repo, that
+# works because this folder is the script's folder; installed from PyPI, this
+# file lives inside the music_generation_mcp package, so its folder has to be
+# put on the path for the same imports (and `tools`) to resolve.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import ace_workflow as aw  # noqa: E402
+import comfy  # noqa: E402
+import tracks as tk  # noqa: E402
+from tools import beats  # noqa: E402
 
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -407,7 +414,8 @@ def check_status() -> dict:
     status["extend_addon_loaded"] = comfy.has_node("AceStep15ExtendSetup")
     if not status["extend_addon_loaded"]:
         status["extend_hint"] = ("extend_track needs the ace_extend add-on: run "
-                                 "tools/install_comfy_nodes.py, then restart ComfyUI.")
+                                 "tools/install_comfy_nodes.py (installed from PyPI: the "
+                                 "music-generation-install-nodes command), then restart ComfyUI.")
     if missing_15:
         status["hint"] = ("Missing model files. NOTE: ComfyUI caches some folder "
                           "listings at startup — if you just downloaded these, "
@@ -416,5 +424,10 @@ def check_status() -> dict:
     return status
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point for the installed `music-generation-mcp` command."""
     mcp.run()
+
+
+if __name__ == "__main__":
+    main()

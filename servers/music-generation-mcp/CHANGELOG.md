@@ -2,6 +2,16 @@
 
 ## v0.4.0 — 2026-10-25
 
+### Packaging
+
+- **On PyPI as `music-generation-mcp`**, and listed in the MCP Registry as
+  `io.github.tobiasfong/music-generation`. `uvx music-generation-mcp` runs it
+  with nothing to clone; ComfyUI and the ACE-Step files are still yours to
+  install, and `music-generation-install-nodes` copies the extend add-on into
+  ComfyUI. Installed this way it keeps the track library in
+  `~/music-generation-mcp/output`; a clone keeps writing where it always has.
+  Released by tag through `.github/workflows/publish-music-generation.yml`.
+
 ### `extend_track`: lengthen a song without re-composing it
 
 ACE-Step 1.5's repaint inputs (`src_latents`, `chunk_masks`) wired up through a ComfyUI add-on

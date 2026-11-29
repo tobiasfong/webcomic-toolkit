@@ -25,7 +25,8 @@ import projects
 import lint as lint_module
 
 # WORKFLOW.local.md (gitignored, personal) overrides the repo's generic
-# WORKFLOW.md — put your own translator profile / house rules there.
+# WORKFLOW.md — put your own translator profile / house rules there. Only
+# WORKFLOW.md ships in the PyPI package.
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _WORKFLOW_PATH = next(
     (p for p in (os.path.join(_HERE, "WORKFLOW.local.md"), os.path.join(_HERE, "WORKFLOW.md")) if os.path.isfile(p)),
@@ -448,5 +449,10 @@ def lint_chapter(text: str) -> dict:
     return lint_module.lint(text)
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point for the installed `novel-translation-mcp` command."""
     mcp.run()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,49 @@
+# The PyPI package. The repo layout is untouched: this folder IS the package
+# (package-dir maps anime_production_mcp to "."), so `python server.py` from a
+# clone and `uvx anime-production-mcp` from PyPI run the same files.
+#
+# Releasing: bump `version` here AND in server.json (both places), then push a
+# tag `anime-production-v<version>`. .github/workflows/publish-anime-production.yml
+# checks the three agree, builds, uploads to PyPI by Trusted Publishing and
+# publishes server.json to the MCP Registry. No token is stored anywhere.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anime-production-mcp"
+version = "3.5.0"
+description = "Turn finished illustrations into an animated video cut to music with local LTX video generation on your own GPU, as an MCP server."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Tobias Fong" }]
+requires-python = ">=3.10"
+keywords = ["mcp", "anime", "animation", "video", "ltx", "comfyui", "webcomic"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Video",
+]
+# The mcp upper bound is load-bearing (see requirements.txt): mcp 2.0 removed
+# mcp.server.fastmcp, which this server imports.
+dependencies = [
+    "mcp>=1.2.0,<2",
+    "requests>=2.31.0",
+    "Pillow>=10.0.0",
+    "numpy>=1.24.0",
+]
+
+[project.urls]
+Homepage = "https://tobiasfong.github.io/projects/anime-production.html"
+Repository = "https://github.com/tobiasfong/webcomic-toolkit/tree/master/servers/anime-production-mcp"
+Changelog = "https://github.com/tobiasfong/webcomic-toolkit/blob/master/servers/anime-production-mcp/CHANGELOG.md"
+
+[project.scripts]
+anime-production-mcp = "anime_production_mcp.server:main"
+
+# tools/ is imported at runtime (server.py and cloud_video.py). sync_skill.py,
+# a dev script for the sibling skill, rides along as a plain module but does
+# nothing without that sibling next to it.
+[tool.setuptools]
+packages = ["anime_production_mcp", "anime_production_mcp.tools"]
+package-dir = { "anime_production_mcp" = ".", "anime_production_mcp.tools" = "tools" }

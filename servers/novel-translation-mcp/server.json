@@ -1,0 +1,37 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tobiasfong/novel-translation",
+  "title": "Novel Translation",
+  "description": "Targeted manuscript access for novel translation, without loading the whole book.",
+  "websiteUrl": "https://tobiasfong.github.io/projects/novel-translation.html",
+  "repository": {
+    "url": "https://github.com/tobiasfong/webcomic-toolkit",
+    "source": "github",
+    "subfolder": "servers/novel-translation-mcp"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "novel-translation-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "NOVEL_MCP_DEFAULT_PROJECT",
+          "description": "Project slug used when a tool call omits `project`. Default: the sole registered project.",
+          "isRequired": false
+        },
+        {
+          "name": "NOVEL_MCP_PROJECTS_FILE",
+          "description": "Path to the project registry. Default: ~/novel-translation-mcp/projects.json",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

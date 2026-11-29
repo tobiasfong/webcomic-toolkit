@@ -43,6 +43,7 @@ import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mcp.server.fastmcp import FastMCP
+import _home
 import characters
 import comfy
 import klein_workflow
@@ -106,7 +107,7 @@ from tools.bg_composite import screen_blend as _screen_blend
 
 mcp = FastMCP("character-panel-generator")
 
-OUTPUT_DIR = os.environ.get("WEBCOMIC_CHAR_OUTPUT", os.path.join(os.path.dirname(__file__), "output"))
+OUTPUT_DIR = os.environ.get("WEBCOMIC_CHAR_OUTPUT", os.path.join(_home.HOME, "output"))
 
 @mcp.tool()
 def register_character(
@@ -1488,5 +1489,10 @@ def check_status() -> str:
     return "\n".join(lines)
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point for the installed `character-panel-mcp` command."""
     mcp.run()
+
+
+if __name__ == "__main__":
+    main()

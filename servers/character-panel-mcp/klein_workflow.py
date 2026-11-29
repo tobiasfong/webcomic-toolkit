@@ -37,6 +37,8 @@ import numpy as np
 import requests
 from PIL import Image, ImageFilter
 
+import _home
+
 KLEIN_URL = os.environ.get("WEBCOMIC_CHAR_KLEIN_URL", "http://127.0.0.1:8189")
 KLEIN_DIR = os.environ.get("WEBCOMIC_CHAR_KLEIN_DIR", r"C:\AI\ComfyUI_flux3")
 KLEIN_PORT = KLEIN_URL.rsplit(":", 1)[-1].split("/")[0]
@@ -51,7 +53,10 @@ VAE = os.environ.get("WEBCOMIC_CHAR_KLEIN_VAE", "flux2-vae.safetensors")
 STYLE = ("Manhwa illustration, crisp black outlines and hard-edged flat color, "
          "every edge in sharp focus.")
 
-PROJECT_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "characters")
+# Where each project's style.txt lives: the same folder as the bible. A clone keeps it beside the code as it
+# always has; installed, it follows characters.CHAR_ROOT (WEBCOMIC_CHAR_ROOT, else ~/character-panel-mcp/characters).
+PROJECT_ROOT = (os.path.join(_home.BASE, "characters") if _home.IN_REPO else
+                os.environ.get("WEBCOMIC_CHAR_ROOT", os.path.join(_home.HOME, "characters")))
 
 
 def style_for(project: str | None) -> str:

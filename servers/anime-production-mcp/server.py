@@ -57,19 +57,26 @@ it be discovered the hard way:
 from __future__ import annotations
 
 import os
+import sys
 import time
 
 from PIL import Image
 from mcp.server.fastmcp import FastMCP
 
-import cloud_video as cv
-import comfy
-import klein
-import ltx_workflow as lw
-import shots as sh
-from tools import artifacts
-from tools import assemble as asm
-from tools import effects, framing, motion, subs
+# The sibling modules import each other by plain name. Run from the repo, that
+# works because this folder is the script's folder; installed from PyPI, this
+# file lives inside the anime_production_mcp package, so its folder has to be
+# put on the path for the same imports (and `tools`) to resolve.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import cloud_video as cv  # noqa: E402
+import comfy  # noqa: E402
+import klein  # noqa: E402
+import ltx_workflow as lw  # noqa: E402
+import shots as sh  # noqa: E402
+from tools import artifacts  # noqa: E402
+from tools import assemble as asm  # noqa: E402
+from tools import effects, framing, motion, subs  # noqa: E402
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
@@ -913,5 +920,10 @@ def check_status() -> dict:
     return status
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point for the installed `anime-production-mcp` command."""
     mcp.run()
+
+
+if __name__ == "__main__":
+    main()

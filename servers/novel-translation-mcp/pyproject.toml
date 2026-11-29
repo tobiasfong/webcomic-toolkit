@@ -1,0 +1,48 @@
+# The PyPI package. The repo layout is untouched: this folder IS the package
+# (package-dir maps novel_translation_mcp to "."), so `python server.py` from a
+# clone and `uvx novel-translation-mcp` from PyPI run the same files.
+#
+# Releasing: bump `version` here AND in server.json (both places), then push a
+# tag `novel-translation-v<version>`. .github/workflows/publish-novel-translation.yml
+# checks the three agree, builds, uploads to PyPI by Trusted Publishing and
+# publishes server.json to the MCP Registry. No token is stored anywhere.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "novel-translation-mcp"
+version = "0.1.0"
+description = "Targeted manuscript access for novel translation: chapters, glossary, notes and lint, without putting the whole book in context."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Tobias Fong" }]
+requires-python = ">=3.10"
+keywords = ["mcp", "translation", "novel", "manuscript", "docx", "japanese"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Text Processing :: Linguistic",
+]
+# The mcp upper bound is load-bearing (see requirements.txt): mcp 2.0 removed
+# mcp.server.fastmcp, which this server imports.
+dependencies = [
+    "mcp>=1.0.0,<2",
+    "python-docx>=1.1.0",
+]
+
+[project.urls]
+Homepage = "https://tobiasfong.github.io/projects/novel-translation.html"
+Repository = "https://github.com/tobiasfong/webcomic-toolkit/tree/master/servers/novel-translation-mcp"
+
+[project.scripts]
+novel-translation-mcp = "novel_translation_mcp.server:main"
+
+[tool.setuptools]
+packages = ["novel_translation_mcp"]
+package-dir = { "novel_translation_mcp" = "." }
+
+# server.py reads WORKFLOW.md at import and serves it as the instructions.
+# WORKFLOW.local.md is personal and gitignored; it is deliberately not listed.
+[tool.setuptools.package-data]
+novel_translation_mcp = ["WORKFLOW.md"]

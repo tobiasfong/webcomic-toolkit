@@ -1,0 +1,32 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tobiasfong/visual-novel",
+  "title": "Visual Novel",
+  "description": "Branching visual-novel production for Ren'Py: scenes, branch graph and sprites.",
+  "websiteUrl": "https://tobiasfong.github.io/projects/visual-novel.html",
+  "repository": {
+    "url": "https://github.com/tobiasfong/webcomic-toolkit",
+    "source": "github",
+    "subfolder": "servers/visual-novel-mcp"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "visual-novel-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "VN_MCP_DEFAULT_PROJECT",
+          "description": "Project slug used when a tool call omits `project`. Default: the sole registered project.",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}
