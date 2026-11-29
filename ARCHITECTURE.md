@@ -179,13 +179,15 @@ So the order is:
    guidance for products built on that SDK is API keys, not a user's plan.
    What the same guidance leaves open to a user is signing in to the
    unmodified Claude Code program themselves. So for Claude the Studio runs
-   that program, `claude -p`, exactly as the user installed it, and does not
-   use the adapter unless Anthropic says the adapter is fine.
+   that program, `claude -p`, exactly as the user installed it, only after
+   the user has clicked yes (§5.3), and does not use the adapter unless
+   Anthropic's published rules come to allow it.
 
 **Not yet tested on this machine — all of it is from documentation.** Verify
 before building on it: that each agent really supports `session/load`; that the
 two adapters (both Node packages, so they need Node installed) behave on
-Windows; and the login question in §10 risk 2, which matters most for Claude.
+Windows. The login rules each harness publishes are a separate check, in §10
+risk 2.
 
 ### 2.3 Hybrid execution: Direct mode vs Agent mode (the efficiency thesis)
 Every action in the UI is classified:
@@ -516,6 +518,13 @@ error`) so the page never knows which harness ran.
   `AGENTS.md` (or `CLAUDE.md`) from the working folder, which is how the rules
   reach it today. Add only the open project's name and the panel in view —
   two lines, not a prompt.
+- **The user starts the harness; the Studio never does it for them**
+  (Tobias's rule, 2026-11-29). Opening the page starts nothing. The chat
+  panel shows which harness it found and a button to connect; the harness
+  runs only after the user clicks yes, and the prompt says in plain words
+  what will run (their own installed program, as they signed in to it) and
+  that its usage counts against their own plan. No yes, no harness — and the
+  rest of the Studio works without it.
 - **Permissions:** every request is shown in the page with the choices the
   harness offered. Never approved silently.
 - **Onboarding check:** is a harness installed at all? The Claude desktop
@@ -569,6 +578,8 @@ answered by calling `list_world` and `generate_background`, not by guessing.
 
 **The relay, concretely** (ACP names, §2.2):
 
+0. Nothing runs until the user has clicked yes to connecting their harness
+   (§5.3). The Studio does not start it on their behalf.
 1. The first message in a project calls `session/new` with the project's
    working folder and the toolkit's servers. The session id is saved in Studio
    state under that project.
@@ -606,13 +617,17 @@ anyway?"** (asked 2026-11-29.) It can be, with two limits.
   conversation. The panel takes a conversation over; it does not mirror a
   window that is still open on it. Whether the panel can list and reopen
   conversations the window started is for Phase 1a to confirm, per harness.
-- **A project is many conversations, not one.** This repo's own rules say to
-  start a fresh chat per chapter or per scene, and to start over once a
-  conversation has read many pictures, because a long conversation costs more
-  on every turn. What a project remembers lives in files — the bibles, the
-  rules, the servers' state — and not in any one chat. So the panel has a
-  CURRENT conversation for the open project, a "New conversation" button, and
-  a list of earlier ones to reopen, the same as the harness's own window.
+- **One conversation can carry a project; the sidebar of conversations stays
+  anyway** (Tobias, 2026-11-29). Starting a fresh chat per chapter or per
+  scene was the habit here while a long conversation cost more on every turn.
+  Claude Code now compacts a long conversation by itself, so nobody has to
+  start over for that reason. The panel still has a CURRENT conversation for
+  the open project, a "New conversation" button, and a sidebar listing
+  earlier ones to reopen, the same as the harness's own window: it costs
+  little, people expect it, and not every harness may compact. A new
+  conversation loses nothing that matters, because what a project remembers
+  lives in files — the bibles, the rules, the servers' state — and not in any
+  one chat.
 
 **"Or is it better to just open a new session for the project?"** Both, and
 they do not compete:
@@ -635,8 +650,8 @@ never the only way to do anything.
   find out, with a twenty-line script, before any page is designed around it.
 - **Two of the four routes need Node.** The Claude and Codex adapters are npm
   packages. Gemini's and Antigravity's ACP modes are built in.
-- **Whose login** — §10 risk 2. Read it before the chat panel is offered to
-  anyone but the author.
+- **Whose login** — §10 risk 2: the published rules, and how the design
+  keeps to each one. Re-read the rules before each public release.
 - **Two copies of every server** while a chat is open — §10 risk 7.
 
 ---
@@ -2271,8 +2286,9 @@ the Studio is built in the gaps, one independently useful piece at a time.
   §2.2 or §5.2 changes before any page is drawn.
 - **Phase 1 — the chatbot, in the smallest page that can hold it** (chat
   first: Tobias's decision, 2026-11-29). `webcomic-toolkit studio` opens a
-  page with a project picker and the chat panel, and nothing else. Typed
-  lines go to the user's harness, the answer streams back, permission
+  page with a project picker and the chat panel, and nothing else. The user
+  clicks yes to connect their harness (§5.3); from then on typed lines go to
+  it, the answer streams back, permission
   requests show in the page, and there is a current conversation, "New
   conversation" and a list of earlier ones (§5.5). Claude Code first, by its
   direct route (§2.2 item 3); the ACP client for the others next. It must
@@ -2298,31 +2314,41 @@ panels. Phase 1 builds only as much of it as the chat needs to sit in.
    stream formats change between versions. Mitigate: all harness-specific code
    sits behind §5.3's interface; check versions on startup; fail with a clear
    message, never a hang.
-2. **Whose login — decided in principle 2026-11-29, one confirmation still
-   owed.** Tobias's ruling: the Studio does not offer Claude subscription
-   login, and it follows Anthropic's rules, playing it safe wherever they are
-   unclear. In practice: the Studio has no sign-in screen of any kind; it
-   never asks for, reads, stores or passes on a credential or a session
-   token; it starts the harness the user installed and signed in to
-   themselves, unmodified; and for Claude it does not use the Agent SDK
-   adapter (§2.2 item 3).
+2. **Whose login — decided 2026-11-29: follow the published rules, and the
+   design is built so that it does.** Tobias's ruling: the Studio does not
+   offer Claude subscription login; it follows Anthropic's rules as they are
+   published, playing it safe wherever they are unclear; and nobody is going
+   to be written to for a ruling.
 
-   **Why a confirmation is still owed.** Read 2026-11-29, Anthropic's Agent
-   SDK overview and its legal and compliance page say two things. Developers
-   building products, including on the Agent SDK, should use API keys, and
-   may not offer Claude.ai login in their own applications or route requests
-   through a user's plan on the user's behalf. And: this does not stop an end
-   user from signing in to the unmodified Claude Code program with their own
-   subscription. The Studio is built to sit on the second sentence, but no
-   page read says outright that a free local tool may start that program for
-   the user. So: **get Anthropic's answer before the chat panel is released
-   to the public. Until then the chat is for the author's own use**, and if
-   the answer is no, Claude is left out of the chat and the page says why.
+   **What the rules say** (Anthropic's Agent SDK overview and its legal and
+   compliance page, read 2026-11-29). Developers building products, including
+   on the Agent SDK, should use API keys, and may not offer Claude.ai login
+   in their own applications or route requests through a user's plan on the
+   user's behalf. And: this does not stop an end user from signing in to the
+   unmodified Claude Code program with their own subscription.
 
-   The same care applies to the others before each one's connector ships —
-   OpenAI's documentation calls plan login in automation an advanced path and
-   recommends API keys; a developer's question to Google about third-party
-   ACP clients for Antigravity had no answer when checked.
+   **What the Studio does, rule by rule:**
+
+   | the rule | the Studio |
+   |---|---|
+   | do not offer Claude.ai login in your application | it has no sign-in screen of any kind; signing in happens in Claude Code itself, before the Studio is ever opened |
+   | do not collect, store or pass on credentials | it never asks for, reads, stores or passes on a credential or a session token |
+   | products built on the Agent SDK use API keys | for Claude it does not use the Agent SDK or the adapter built on it (§2.2 item 3) |
+   | a user may sign in to the unmodified Claude Code program themselves | that program, unmodified, is the only thing that runs, and only after the user clicks yes in the page (§5.3) |
+
+   How the user's Claude Code is signed in — a subscription or an API key —
+   is the user's own choice inside Claude Code. The Studio cannot see it and
+   works the same either way.
+
+   **The standing duty: re-read those two pages before each public release
+   that touches the chat.** Rules change. If they ever come to forbid this,
+   Claude is taken out of the chat and the page says why; the rest of the
+   Studio does not depend on it.
+
+   The same reading is done for each other harness before its connector
+   ships — OpenAI's documentation calls plan login in automation an advanced
+   path and recommends API keys; nothing was found on Google's side for
+   Antigravity either way.
 
    This document is not legal review. Do NOT ship shared credentials or sign
    in on anyone's behalf under any reading.
@@ -2400,8 +2426,8 @@ New with the 2026-11-29 revision:
    Python.
 9. **Which comes first, the chat or the rest of the page (§9)?** —
    **answered 2026-11-29:** the chat.
-10. **The login question (§10 risk 2)** — **answered in principle
-    2026-11-29:** no subscription login offered, follow Anthropic's rules,
-    play it safe. **Still open:** asking Anthropic, before the chat panel is
-    public, whether a free local tool may start the user's own signed-in
-    Claude Code program for them.
+10. **The login question (§10 risk 2)** — **answered 2026-11-29:** no
+    subscription login offered; follow Anthropic's published rules and play
+    it safe; no ruling will be asked for. The Studio never starts the user's
+    Claude Code for them (§5.3), and the rules pages are re-read before each
+    public release that touches the chat.
