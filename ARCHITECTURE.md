@@ -16,8 +16,15 @@
 > server's CHANGELOG/docstrings already reference it by relative section
 > number as if it were a tracked, shared doc.
 > **Author of this plan:** Claude (Fable 5), with Tobias Fong (Tanaka Tomoyuki), July 2026.
-> **Intended reader:** the AI agent (e.g. Sonnet 5 in Claude Code) that will build this, plus future-Tobias.
+> **Intended reader:** the AI agent that will build this, plus future-Tobias.
 > **Working name:** "Webcomic Studio" — rename freely.
+>
+> **The Studio sections were revised 2026-11-29** (§1's table, §2 except §2.5,
+> §3–§6, §8 and §9–§12) against the servers as they are actually built. The
+> July plan was written when two servers existed; seven do now, they install
+> from one Python package, and three of them already serve a local page of
+> their own. **Nothing of the Studio itself is built yet.** Section numbers are
+> unchanged, because server code and READMEs cite them.
 
 ---
 
@@ -27,17 +34,19 @@ A **single local interface** that unifies Tobias's webcomic/animation ecosystem:
 
 | Piece | Kind | Status | Repo |
 |---|---|---|---|
-| Webcomic Background Generator (v1.8.0: World Builder, Metropolis, parallax, 3D props) | MCP server (GPU, ComfyUI) | ✅ Shipped | `tobiasfong/webcomic-toolkit` (`servers/webcomic-background-mcp`) |
+| Webcomic Background Generator (World Builder, city districts, prop scenes, plate grading) | MCP server (GPU, ComfyUI) | ✅ Shipped, v3.1.0 (Klein only since v3.0.0) | `tobiasfong/webcomic-toolkit` (`servers/webcomic-background-mcp`) |
 | Anime Production Skill (Remotion teaser/MV renderer) | Agent skill (markdown + engine) | ✅ Shipped | `tobiasfong/webcomic-toolkit` (`servers/anime-production-skill`) |
-| Anime Production server (LTX image-to-video, frame surgery, VFX overlays, clip assembly) | MCP server (GPU, ComfyUI) | ✅ Shipped | `tobiasfong/webcomic-toolkit` (`servers/anime-production-mcp`) |
+| Anime Production server (LTX image-to-video, frame surgery, VFX overlays, clip assembly) | MCP server (GPU, ComfyUI) | ✅ Shipped, v3.6.0 | `tobiasfong/webcomic-toolkit` (`servers/anime-production-mcp`) |
 | Novel Translation server (EN⇄JP novel translation, glossary, register bible) | MCP server (CPU) | ✅ Shipped (§8a) | `tobiasfong/webcomic-toolkit` (`servers/novel-translation-mcp`) |
 | Visual Novel server (scene database, branch-graph validation parsed from the scripts, sprite manifest) | MCP server (CPU) | ✅ Shipped | `tobiasfong/webcomic-toolkit` (`servers/visual-novel-mcp`) |
-| Speech Bubble/lettering server (stills + animated bubbles over video, vertical JP, per-language specs; translation stays with the harness) | MCP server (CPU) | ✅ Built v0.1.0 (2026-11-27) | `tobiasfong/webcomic-toolkit` (`servers/speech-bubble-mcp`) |
+| Speech Bubble/lettering server (stills + animated bubbles over video, vertical JP, per-language specs, a drag-and-drop layout page; translation stays with the harness) | MCP server (CPU) | ✅ Shipped, v0.2.0 (built 2026-11-27) | `tobiasfong/webcomic-toolkit` (`servers/speech-bubble-mcp`) |
 | Publication server (EPUB/CBZ/PDF/webtoon-strip export) | MCP server (CPU) | 🔜 Planned here (§7) | — |
-| Character & Panel server (character bible, consistent characters from references, panel compositing, Concept Genesis, SDXL prototype, 3D mannequin for genuine back views) | MCP server (GPU, ComfyUI) | ✅ Shipped v1.0.0, all 3 tiers + back-view solved (§8b) | `tobiasfong/webcomic-toolkit` (`servers/character-panel-mcp`) |
+| Character & Panel server (character bible, characters held on-model from references, poses, expressions, turnaround sheets, scenes, still repairs, and the episode review page) | MCP server (GPU, ComfyUI) | ✅ Shipped, v2.3.0 (Klein only since v2.0.0; §8b is its SD and FLUX.1 history) | `tobiasfong/webcomic-toolkit` (`servers/character-panel-mcp`) |
 | Prose → Storyboard adaptation (bridges novel-translation-mcp chapters to panel generation) | Agent skill or new server | 🔜 Planned, not built (§8a.1) | — |
-| Music generation server (BGM / theme songs for teasers & MVs, local) | MCP server (GPU, ComfyUI) | 🟡 Built, live generation not yet verified (§7a) | `tobiasfong/webcomic-toolkit` (`servers/music-generation-mcp`) |
+| Music generation server (BGM / theme songs for teasers & MVs, local) | MCP server (GPU, ComfyUI) | ✅ Shipped, v0.4.0 (§7a) | `tobiasfong/webcomic-toolkit` (`servers/music-generation-mcp`) |
+| The bundle (`pip install webcomic-toolkit`: all seven servers, plus a command that registers them with a client) | Python package | ✅ Shipped, v0.1.0 | `tobiasfong/webcomic-toolkit` (`bundle`) |
 | Orchestration skill ("make a promo short" etc.) | Agent skill | 🔜 Planned (§8) | — |
+| **The Studio itself** (this document's subject) | Local web app | 🔜 Planned, not started (§9) | — |
 
 **Background Generator — next step, 3D props via OBJ import (not yet built):** v1.8.0
 shipped `generate_prop_scene` with exactly one parametric mesh (a bicycle), hand-coded the
@@ -78,59 +87,160 @@ dependency must never take down the suite. (This principle is settled — do not
 
 ---
 
-## 2. The core architectural decisions (already made — build to these)
+## 2. The core architectural decisions (build to these)
+
+> Revised 2026-11-29. What changed from the July plan, and why, is marked in
+> each subsection. §2.5 is untouched.
 
 ### 2.1 Delivery: localhost web app
-A small local server (Node) + browser UI, launched with one command (`npx webcomic-studio` eventually; `npm run dev` during development). Binds to `127.0.0.1` ONLY — never `0.0.0.0`.
+A small local server plus a browser page, bound to `127.0.0.1` ONLY — never
+`0.0.0.0`. One project is open at a time, and every server's work for that
+project is reachable from the one page.
+
+**Changed: it launches from the bundle, not from `npx`.** The seven servers
+already install with `pip install webcomic-toolkit`, and that package already
+has a command (`webcomic-toolkit list | setup | json`). The Studio becomes one
+more subcommand:
+
+```bash
+webcomic-toolkit studio
+```
 
 Why not the alternatives:
-- **Hosted browser app:** impossible — needs the user's local GPU/ComfyUI/Remotion/filesystem/harness CLI.
-- **Electron:** heavyweight (~200MB), slower to iterate. Not needed for v1.
-- **Tauri desktop app:** the right *eventual* packaging (small, native feel), but wrap it AFTER the web app works. A localhost web app converts to Tauri with minimal rework; the reverse is not true.
+- **Hosted browser app:** impossible — needs the user's local GPU, ComfyUI, files and harness.
+- **Electron:** heavyweight (~200 MB), slower to iterate. Not needed.
+- **Tauri desktop app:** was "the right eventual packaging" in July. With a
+  Python back end (§4) it means shipping a Python runtime inside the app, which
+  is real packaging work for little gain. Reassess only if somebody asks for a
+  double-click installer.
 - Precedent users already understand: **ComfyUI itself is a localhost web app.**
 
-### 2.2 Harness integration: adapter pattern, subprocess-driven
-The interface drives the user's **existing, subscribed harness** as a headless subprocess. It never talks to a model API directly (no API keys stored, no per-token billing surprises — the user's subscription pays, exactly as Tobias envisioned).
+**Precedent inside this repo, which the July plan did not have.** Three local
+pages already exist and are used daily. The Studio grows out of them; it does
+not replace them (§2.4):
 
-- **v1 adapter: Claude Code** — spawn `claude -p "<prompt>" --output-format stream-json` (non-interactive mode). Pass MCP config via `--mcp-config`. Stream events back to the UI. Claude Code's non-interactive mode uses the user's existing login/subscription.
-- **Later adapters:** Codex CLI, Gemini CLI — same `HarnessAdapter` interface (see §5.3). Do NOT attempt multi-harness in v1; build the interface so a second adapter is *possible*, then ship with one.
-- **Caveat to verify at build time:** CLI flags for non-interactive/streaming modes change between harness versions. The builder must check `claude --help` for the current invocation shape rather than trusting this doc.
+| page | server | what it does |
+|---|---|---|
+| episode review page (`tools/review_server.py`, port 8765) | character-panel | every still of an episode on one page: approve, reroll, note, "needs a fix"; its own one-at-a-time render worker |
+| bubble layout page (`layout_server.py`, port 8766) | speech-bubble | drag, resize and re-aim each bubble on the frame it is held on; every drop re-renders and saves |
+| web build preview (`tools/serve_web.py`, port 8124) | visual-novel | serves the game's browser build; detached, with a pid file, `--status` and `--stop` |
+
+What they already prove, and what the Studio inherits from them: a page served
+by plain Python on 127.0.0.1, started detached and windowless so it outlives
+the process that launched it and never puts a console over the author's work;
+images served from the project's own folder and nowhere else; state saved on
+every action.
+
+### 2.2 Harness integration: one protocol first, a per-harness adapter only as a fallback
+The interface drives the user's **existing, subscribed harness** as a
+background subprocess. It never talks to a model API directly: no API keys
+stored, no per-token billing, the user's own subscription pays.
+
+**Changed: the July plan specified a hand-written adapter per harness, Claude
+Code first and the rest "later". A shared protocol now covers them all.** The
+Agent Client Protocol (ACP, agentclientprotocol.com) is JSON-RPC over stdio
+between a client (the Studio) and a coding agent run as a subprocess. Checked
+against its documentation on 2026-11-29, it defines every message the chat
+panel needs:
+
+| the Studio needs | ACP message |
+|---|---|
+| start a conversation in a project folder, with the toolkit's servers attached | `session/new` (takes `cwd` and `mcpServers`) |
+| send what the user typed | `session/prompt` |
+| stream the reply and each tool call into the page | `session/update` |
+| ask the user before a tool runs | `session/request_permission` (allow once, allow always, reject once, reject always) |
+| reopen yesterday's conversation | `session/load`, where the agent advertises `loadSession` |
+
+Who speaks it, as documented on that date:
+
+| harness | how it starts in ACP mode |
+|---|---|
+| Claude Code | an adapter, `@agentclientprotocol/claude-agent-acp` (wraps the Claude Agent SDK) |
+| Codex | an adapter, `@agentclientprotocol/codex-acp` |
+| Gemini CLI | built in: `gemini --acp` |
+| Antigravity | built in: `agy acp` |
+| others | Cursor, GitHub Copilot, Goose, Kimi, Qwen Code, OpenCode and more are listed |
+
+There is an official Python client library (`agent-client-protocol`), which
+suits §4.
+
+So the order is:
+
+1. **Build the chat connector as an ACP client.** One connector, every
+   harness on that list, and the permission pop-up comes with the protocol
+   instead of being invented per harness.
+2. **Keep the `HarnessAdapter` interface (§5.3) as the fallback** for a
+   harness whose ACP route turns out unusable. Each of the four has a
+   documented non-interactive mode with streamed JSON and a resume flag
+   (`claude -p`, `codex exec`, `gemini -p`, `agy -p`), recorded in §5.3.
+
+**Not yet tested on this machine — all of it is from documentation.** Verify
+before building on it: that each agent really supports `session/load`; that the
+two adapters (both Node packages, so they need Node installed) behave on
+Windows; and the login question in §10 risk 2, which matters most for Claude.
 
 ### 2.3 Hybrid execution: Direct mode vs Agent mode (the efficiency thesis)
 Every action in the UI is classified:
 
-- **Direct mode** (no AI, no tokens, instant): the interface itself acts as an MCP client (via `@modelcontextprotocol/sdk`) and calls tools deterministically. Examples: `list_world`, `list_projects`, browse canon images, re-render a parallax clip with known params, export an EPUB, open output folders.
-- **Agent mode** (harness subprocess, costs the user's subscription usage): anything requiring judgment or language. Examples: "generate a rainy alley matching my canon," translating a chapter, composing a teaser, fixing a failed render.
+- **Direct mode** (no AI, no tokens, instant): the interface itself acts as an
+  MCP client and calls tools deterministically. Examples from the servers as
+  built: `list_world`, `list_characters`, `get_character`, `list_shots`,
+  `list_tracks`, `list_lettering`, `get_story_state`, `check_story`,
+  `episode_status`, each server's `check_status`; and the approvals, which are
+  the author's click and nothing else: `approve_frame`, `approve_shot`,
+  `approve_track`.
+- **Agent mode** (harness subprocess, costs the user's subscription usage):
+  anything requiring judgment or language. "Generate a rainy alley matching my
+  canon", "animate this frame", translating a chapter, fixing a failed render.
 
-This hybrid is the answer to "why not just use Claude Desktop/Codex directly?" — the interface
-saves tokens on the mechanical 80% and adds visual UX (galleries, previews, timelines) that a
-chat window cannot provide. If a feature is neither cheaper nor visually better than plain
-harness chat, it does not belong in this interface.
+This hybrid is the answer to "why not just use the harness's own window?" — the
+interface saves tokens on the mechanical 80% and adds what a chat window
+cannot: galleries, side-by-side versions, audio and video players, a story map.
+If a feature is neither cheaper nor visually better than plain harness chat, it
+does not belong in this interface.
 
-Agent mode is also the answer to "can the Studio have a real chat panel without Tobias
-paying for API calls?" — yes: the chat IS Agent mode, given a persistent front end backed
-by the harness's own session-resume rather than the interface replaying history itself.
-Full spec, including the token-burn trap to avoid, in §5.5.
+**Added: a third kind, which the review page invented and which works —
+a page action LEFT FOR the agent.** On the review page, a note typed under a
+picture, or "needs a fix", calls no AI. It is saved to the episode file, and
+the agent picks it up the next time it reads that file through the server's
+tools (`episode_status`, `take_author_edit`); a reroll asked for while a note
+is still unapplied is held until the agent has applied it. The page and the
+agent talk through state on disk, with no subprocess and no relay.
+
+This matters for the chat panel's place in the design: **the chat is one of two
+bridges between the page and the AI, and the cheaper one already exists.**
+Every panel should offer the note-on-the-thing route before it offers "type a
+message about the thing".
+
+Agent mode is also the answer to "can the Studio have a real chat panel without
+Tobias paying for API calls?" — yes: the chat IS Agent mode with a persistent
+front end, backed by the harness's own stored session rather than by the
+interface replaying history. Full spec, including the token-burn trap, in §5.5.
 
 ### 2.4 Extensibility: new tools must cost config, not code
-Hard requirement from Tobias: the ecosystem WILL grow (the publication server itself was
-only conceived mid-planning). The Studio must absorb future MCP servers and skills without
-architectural change:
+Hard requirement from Tobias: the ecosystem WILL grow. It went from two servers
+to seven between July and November, which is the argument made in practice.
 
-- **Server registry is data, not code.** Connected MCP servers come from config
-  (`studio-config.json` + import from the harness's own MCP config). Adding a server = adding
-  a config entry, zero Studio code.
-- **Generic tool panel.** Any connected server the Studio has no bespoke panel for gets an
-  auto-generated panel: tool list + forms rendered from the MCP tool schemas (the SDK exposes
-  them) + a generic output/file gallery. Bespoke panels (Backgrounds, World bible…) are
+- **Server registry is data, not code.** Connected MCP servers come from the
+  same place the harness reads them. `webcomic-toolkit json` already prints
+  that block. Adding a server = adding a config entry, zero Studio code.
+- **Generic tool panel.** Any connected server the Studio has no bespoke panel
+  for gets an auto-generated one: its tool list, forms rendered from the MCP
+  tool schemas, and a generic output gallery. Bespoke panels are
   *enhancements* over this baseline, never prerequisites.
-- **Skills registry.** Agent-mode recipes (anime production, orchestration, future skills) are
-  listed from a `skills/` config so new recipes appear in the command bar without UI changes.
-- **`project.json` is namespaced by tool** (`tools.<toolname>`) so new tools claim their own
-  key and subfolder without touching others' schema.
+- **Added: a server's own page is adopted, not rewritten.** The review page
+  and the layout page each took days of real use to get right, and each lives
+  with the server whose files it edits. The Studio links to them and frames
+  them inside the project view; it starts them the way the server's own tool
+  does. A server stays fully usable without the Studio, page included.
+- **Skills registry.** Agent-mode recipes are listed from config so new ones
+  appear in the command bar without UI changes.
+- **Studio state is namespaced by server** (§6), so a new server claims its
+  own key without touching another's.
 
-Rule of thumb for the builder: if adding a hypothetical fourth MCP server requires editing
-Studio source code (rather than config), the design is wrong — fix the abstraction.
+Rule of thumb for the builder: if adding a hypothetical eighth MCP server
+requires editing Studio source code (rather than config), the design is wrong —
+fix the abstraction.
 
 ### 2.5 Repository strategy: everything lives in one monorepo (`webcomic-toolkit`)
 Important distinction, still true: **where code lives in git is independent of runtime
@@ -205,204 +315,331 @@ No more standalone repos for new ecosystem pieces — the "existing repos stay p
 that motivated this section originally no longer applies to anything currently in the
 ecosystem.
 
-### 2.6 Data contract: the project folder
-One convention shared by every tool, extending the per-project namespacing the background
-server already ships (its v1.2.0 `project` argument). A Studio project is a folder:
+### 2.6 Data contract: a project is a NAME, not a folder
 
-```
-MyComic/
-  project.json          # manifest — the single source of truth (schema §6)
-  art/                  # finished pages/illustrations (input)
-  world/                # World Builder canon (managed by background MCP)
-  backgrounds/          # generated plates (output of background MCP)
-  clips/                # parallax MP4s (output of parallax tools)
-  lettering/            # scripts, bubble layers, translations (speech-bubble MCP)
-  video/                # teasers/MVs (anime production skill output)
-  publish/              # EPUB/CBZ/PDF deliverables (publication MCP)
-```
+**Changed. The July plan put everything for a comic in one folder
+(`MyComic/art`, `MyComic/backgrounds`, ...) described by a `project.json`. No
+server was built that way, and none should be moved to fit it.**
 
-The interface reads/writes `project.json`; each MCP server keeps owning its own subfolder.
-No server reads another server's folder directly — cross-tool flows go through the
-orchestrator (harness) or the interface, passing explicit file paths.
+What exists: every server takes a `project` argument, and keeps that project's
+data in its own home.
+
+- **In a clone**, a server's data sits next to its code:
+  `servers/<server>/output/<project>/`, plus the bibles
+  (`characters/<project>/`, `world/<project>/`).
+- **Installed by pip or uvx**, it sits in the user's home folder
+  (`~/character-panel-mcp/`, `~/speech-bubble-mcp/`, ...), because an upgrade
+  replaces the installed package.
+- Each has an environment variable that moves it (`WEBCOMIC_CHAR_OUTPUT`,
+  `WEBCOMIC_BG_OUTPUT`, `WEBCOMIC_ANIME_OUTPUT`, `WEBCOMIC_MUSIC_OUTPUT`,
+  `SPEECH_BUBBLE_STATE`).
+- Two servers (visual novel, novel translation) register a project by pointing
+  at a folder the author owns: the game's folder, the manuscript.
+
+So a Studio project is **the same name looked up in every server**, through
+each server's own listing tool (`list_projects`, `list_characters`,
+`list_world`, `list_shots`, `list_tracks`, `list_lettering`,
+`get_story_state`). The Studio never reads a server's folder layout itself and
+never asks a server to move its files. No server reads another server's folder
+either: a file crosses between tools as an explicit path, passed by the harness
+or by the interface.
+
+Two things this needs, both small, both to settle when building:
+
+1. **Each server must be able to say where its data root is** (one line in its
+   `check_status`, say). The Studio serves images, video and audio to the page,
+   and may only serve files under roots a connected server has declared. Today
+   no tool reports the root; the Studio would have to copy each server's
+   clone-or-home rule, which is exactly the shared definition that goes stale.
+2. **An alias table in Studio state** (§6) for a project that is named
+   differently in two servers. Check first whether the servers reduce a name to
+   a slug the same way; if they do, this is rarely needed.
 
 ---
 
 ## 3. System diagram
 
 ```
-┌─────────────────────────────  Browser (localhost)  ─────────────────────────────┐
-│  Studio UI (Vite + React + TS)                                                  │
-│  ┌──────────┐ ┌──────────┐ ┌───────────┐ ┌─────────┐ ┌──────────┐ ┌──────────┐  │
-│  │ Projects │ │Backgrounds│ │ World     │ │Lettering│ │  Video   │ │ Publish  │  │
-│  │  browser │ │  studio  │ │ bible     │ │ & i18n  │ │  studio  │ │  studio  │  │
-│  └──────────┘ └──────────┘ └───────────┘ └─────────┘ └──────────┘ └──────────┘  │
-│  ┌──────────────────────────────────────────────────────────────────────────┐   │
-│  │  Command bar / chat strip (Agent-mode prompts + live harness stream)     │   │
-│  └──────────────────────────────────────────────────────────────────────────┘   │
-└────────────────────────────────────┬─────────────────────────────────────────────┘
-                                     │ HTTP + SSE (127.0.0.1)
-┌────────────────────────────────────▼─────────────────────────────────────────────┐
-│  Studio Server (Node + Fastify)                                                  │
-│  ├─ Project manager (project.json, file watching)                                │
-│  ├─ Job queue (ONE GPU job at a time; CPU jobs parallel)                         │
-│  ├─ MCP client pool ─────────────► Direct mode                                   │
-│  └─ HarnessAdapter (subprocess) ─► Agent mode                                    │
-└──────┬──────────────────┬───────────────────┬───────────────────┬────────────────┘
-       │ stdio (MCP)      │ stdio (MCP)       │ stdio (MCP)       │ spawn CLI
-┌──────▼──────┐   ┌───────▼───────┐   ┌───────▼───────┐   ┌───────▼────────────────┐
-│ background- │   │ speech-bubble │   │ publication   │   │ Claude Code (headless) │
-│ mcp (GPU)   │   │ + translation │   │ (EPUB/CBZ/PDF)│   │  → skills: anime-prod, │
-│  └─ComfyUI  │   │ MCP (CPU)     │   │ MCP (CPU)     │   │    orchestration       │
-└─────────────┘   └───────────────┘   └───────────────┘   └────────────────────────┘
+┌──────────────────────────────  Browser (127.0.0.1)  ─────────────────────────────┐
+│  Studio page — one project open                                                  │
+│  ┌────────┐ ┌──────────┐ ┌───────────┐ ┌─────────┐ ┌───────┐ ┌─────────┐ ┌─────┐ │
+│  │Project │ │Characters│ │Backgrounds│ │Animation│ │ Music │ │ Visual  │ │ ... │ │
+│  │ home   │ │ & stills │ │ & world   │ │ (shots) │ │       │ │ novel   │ │     │ │
+│  └────────┘ └──────────┘ └───────────┘ └─────────┘ └───────┘ └─────────┘ └─────┘ │
+│  framed, served by their own servers:  stills review page · bubble layout page   │
+│  ┌────────────────────────────────────────────────────────────────────────────┐  │
+│  │  Chat panel (optional) — typed message out, streamed reply and tool        │  │
+│  │  calls back, permission pop-ups                                            │  │
+│  └────────────────────────────────────────────────────────────────────────────┘  │
+└───────────────────────────────────┬──────────────────────────────────────────────┘
+                                    │ HTTP + server-sent events
+┌───────────────────────────────────▼──────────────────────────────────────────────┐
+│  Studio server (Python, started by `webcomic-toolkit studio`)                    │
+│  ├─ project view (joins the servers' own listings by project name)               │
+│  ├─ file routes (only under roots the servers declare)                           │
+│  ├─ MCP client pool ───────────────► Direct mode                                 │
+│  └─ ACP client ────────────────────► Agent mode (the chat)                       │
+└──────┬───────────────────────────────────────────────────┬───────────────────────┘
+       │ stdio (MCP), one client per server                │ stdio (ACP)
+┌──────▼───────────────────────────────────────┐   ┌───────▼──────────────────────┐
+│ character-panel   webcomic-background  (GPU) │   │ the user's own harness       │
+│ anime-production  music-generation     (GPU) │◄──┤ Claude Code · Codex ·        │
+│ speech-bubble  visual-novel            (CPU) │   │ Gemini CLI · Antigravity     │
+│ novel-translation                      (CPU) │   │ (its own copies of the same  │
+└──────┬───────────────────────────────────────┘   │  servers, over MCP)          │
+       │ HTTP                                      └──────────────────────────────┘
+┌──────▼───────────────────────────────────────┐
+│ ComfyUI x2: main (8188) · Klein (8189)       │
+│ one GPU, one job at a time                   │
+└──────────────────────────────────────────────┘
 ```
 
-Key: the harness subprocess ALSO connects to the same MCP servers (via `--mcp-config`).
-Direct mode and Agent mode are two doors into the same tool layer.
+Key: Direct mode and Agent mode are two doors into the same tool layer. They
+are also two PROCESSES per server — the Studio's copy and the harness's copy —
+meeting only through what each server keeps on disk. See §10 risk 7.
 
 ---
 
-## 4. Tech stack (chosen — don't relitigate without cause)
+## 4. Tech stack
 
-- **Frontend:** Vite + React + TypeScript. Plain CSS or Tailwind — builder's choice, keep it light.
-- **Server:** Node 20+, Fastify. SSE for streaming job/harness events to the UI (simpler than WebSockets and sufficient — one-directional streams).
-- **MCP client:** official `@modelcontextprotocol/sdk` (TypeScript), stdio transport, one client per configured server, lazy-connected.
-- **Subprocess:** `execa` for spawning the harness CLI and parsing `stream-json` output.
-- **Media in UI:** plain `<img>`/`<video>` served from project folders via sanitized static routes.
-- **No database.** `project.json` + the filesystem IS the state. A `studio-config.json` in the user's config dir holds global settings (harness choice, server paths, ComfyUI URL).
-- **License/positioning:** MIT, same as the rest of the ecosystem.
+**Changed from Node + React to Python, 2026-11-29.** The July heading read
+"chosen — don't relitigate without cause". The cause:
+
+- Every server is Python and the whole toolkit installs with one `pip`
+  command. A Node back end makes Node a second thing to install before the
+  Studio opens. (The Remotion skill needs Node, but the bundle does not.)
+- The three pages in §2.1 are Python. Their solved problems carry over as
+  code, not as a rewrite: the detached windowless start, the pid file with
+  `--status` and `--stop`, the folder guard on served files, the
+  one-at-a-time render worker.
+- Both client libraries the Studio needs exist for Python: the MCP client in
+  the official `mcp` package, and `agent-client-protocol` for the chat.
+
+What follows from that:
+
+- **Server:** Python 3.10+, asyncio (both client libraries are async). A small
+  ASGI server; the builder picks it and keeps it light. Server-sent events for
+  streaming to the page.
+- **Page:** plain HTML, CSS and JavaScript modules with **no build step**, as
+  the review and layout pages are. A wheel then needs nothing compiled, and a
+  page edit needs no restart. If a panel genuinely outgrows that, a bundled
+  framework can come in for that panel — with its built files committed to the
+  package, so users still need no Node.
+- **MCP client:** one client per configured server, connected on first use.
+  ⚠ The servers pin `mcp<2` because mcp 2.0 removed the module they import.
+  Check what the client side of the package needs before pinning the Studio.
+- **Media in the page:** plain `<img>`, `<video>`, `<audio>`.
+- **No database.** The servers' own files are the state. The Studio keeps one
+  small state file of its own (§6).
+- **License:** MIT, same as the rest.
 
 ---
 
 ## 5. Component specs
 
-### 5.1 Studio Server
-- `GET /api/projects` / `POST /api/projects` — list/create project folders (a "recent projects" list lives in studio-config).
-- `GET /api/projects/:id/manifest` — parsed `project.json`.
-- `POST /api/jobs` — enqueue a job `{type: direct|agent, tool/prompt, params, projectId}`; returns job id.
-- `GET /api/jobs/:id/events` — SSE stream: `queued → running → (progress|harness-event)* → done|failed`.
-- `GET /files/...` — sanitized read-only static serving of project assets. **Path-traversal guard mandatory** (resolve + verify prefix against the project root).
-- Job queue rules: max ONE GPU-flagged job at a time (ComfyUI contention); CPU jobs up to N=2; agent jobs serialized per project (two agents editing one project = corruption).
+### 5.1 Studio server
+- `GET /api/projects` — the union of project names across connected servers, with what each server holds for each.
+- `POST /api/jobs` — enqueue `{type: direct|agent, tool|prompt, params, project}`; returns a job id.
+- `GET /api/jobs/:id/events` — event stream: `queued → running → (progress|harness-event)* → done|failed`.
+- `GET /files/...` — read-only. **Path guard mandatory**: resolve the path, then verify it sits under a root a connected server declared (§2.6).
+- Refuse any request whose `Host` or `Origin` is not this machine, so another site open in the same browser cannot drive the Studio.
+
+**The GPU queue is ComfyUI's, not the Studio's.** The July plan had the Studio
+own a single-GPU-job queue. It cannot: the harness starts renders too, through
+its own copies of the servers, and the Studio never sees those. So:
+
+- Show ComfyUI's real queue (both instances) rather than a private one.
+- Send one direct GPU job at a time and hold the rest in the Studio. A job
+  stacked on ComfyUI spends its client timeout waiting in line, and the
+  client gives up on a render that then finishes with nobody listening
+  (AGENTS.md, "ComfyUI runs prompts serially").
+- The review page's worker is the model: one render at a time, and a reroll
+  the author just clicked goes to the FRONT, because the author is waiting on
+  that card and nobody is waiting on the rest.
+- Cancel means stop queuing. A render already running is left to finish.
+- One agent conversation per project at a time: two agents editing one
+  project is how files get corrupted.
 
 ### 5.2 MCP client pool (Direct mode)
-- Reads the same MCP server definitions the harness uses (support importing from `.claude.json` / a local `mcp-config.json` so the user configures servers ONCE).
-- Connects lazily on first use; surfaces tool schemas so the UI can render forms for direct tool calls (e.g. a "Generate city scene" form maps 1:1 to `generate_city_scene` params).
-- If a server is not installed/connectable: the panel shows an install card linking the repo README — the interface degrades per-tool, never as a whole.
+- Reads the same server definitions the harness uses, so the user configures servers ONCE.
+- Connects on first use; reads tool schemas so the page can render a form for any tool.
+- If a server is not installed or not reachable, its panel shows an install card linking its README. The interface degrades per tool, never as a whole.
 
-### 5.3 HarnessAdapter (Agent mode)
-```ts
-interface HarnessAdapter {
-  id: 'claude-code' | 'codex' | ...;
-  available(): Promise<boolean>;          // is the CLI installed + authed?
-  run(job: {
-    prompt: string;                        // includes project context preamble
-    cwd: string;                           // the project folder
-    mcpConfig: string;                     // path to mcp servers config
-    permissionMode: 'ask' | 'acceptEdits'; // surface to user, default 'ask'
-  }): AsyncIterable<HarnessEvent>;         // normalized stream: text|tool_use|result|error
-  cancel(jobId: string): void;
-}
+### 5.3 The chat connector (Agent mode)
+```python
+class Harness(Protocol):
+    id: str                                   # "claude-code", "codex", "gemini", "antigravity"
+    async def available(self) -> bool: ...    # installed and signed in?
+    async def start(self, cwd, mcp_servers) -> str: ...        # returns a session id
+    async def load(self, session_id, cwd, mcp_servers): ...    # reopen an earlier one
+    def send(self, session_id, text) -> AsyncIterator[Event]: ...
+    async def answer_permission(self, request_id, option_id): ...
+    async def cancel(self, session_id): ...
 ```
-- v1 implements `ClaudeCodeAdapter` only. Events normalized so the UI never knows which harness ran.
-- **Prompt preamble** (the adapter injects): project name, key paths, active panel context, and a one-line instruction to prefer the ecosystem's MCP tools. Keep it under ~200 tokens.
-- Permission surfacing: when the harness asks for tool permission in `ask` mode, forward to the UI as a modal. Never silently auto-approve destructive actions.
+Events are normalized (`text | tool_call | permission_request | result |
+error`) so the page never knows which harness ran.
 
-### 5.4 UI panels (v1 scope in bold)
-1. **Projects browser** — create/open projects, recent list, manifest summary.
-2. **Backgrounds studio** — form-driven direct calls (`generate_background`, `generate_city_scene`), gallery of `backgrounds/`, "iterate with AI" button that escalates to Agent mode with the selected image as context.
-3. **World bible** — visual browser of `list_world` / `list_city` (canon images, palettes, districts). Register/forget locations (direct). This is the panel a chat UI can least replicate — make it good.
-4. Lettering & i18n — blocked until the speech-bubble server exists. Ship the panel as a stub with an install/roadmap card.
-5. Video studio — grid of `clips/`, parallax re-render form (direct), "compose teaser" (agent → anime skill), `<video>` preview of `video/` output.
-6. Publish studio — blocked until the publication server exists; stub card.
-7. **Command bar / chat** — free-text Agent-mode prompt from anywhere, with live streamed response; the escape hatch that keeps the interface from needing a button for everything. Full spec in §5.5.
+- **First implementation: one ACP client** (§2.2), which maps onto this
+  one-to-one and serves every harness that speaks ACP.
+- **Fallback, per harness, only if its ACP route fails.** Non-interactive
+  modes as documented 2026-11-29 — verify against the installed version's own
+  `--help` before writing a line, because these flags move:
 
-### 5.5 The chat layer: harness-passthrough, not a hosted chatbot
+  | harness | run | streamed output | resume |
+  |---|---|---|---|
+  | Claude Code | `claude -p` | `--output-format stream-json` (needs `--verbose`) | `--resume <session-id>`; `--session-id <uuid>` to choose one |
+  | Codex | `codex exec` | `--json` | `codex exec resume <session-id>` |
+  | Gemini CLI | `gemini -p` | `--output-format stream-json` | `--resume <id>` (not confirmed together with `-p`) |
+  | Antigravity | `agy -p` | `--output-format stream-json` | `--conversation <id>` |
 
-**The question this answers:** can the Studio have a real chat panel — the way you'd chat
-with Claude Desktop or ChatGPT — without Tobias paying for API calls out of pocket? Yes,
-and the answer is a formalization of what §2.2/§2.3/§5.3 already specify, not a new
-mechanism: **the "chatbot" is not a separate AI Tobias hosts. It IS the user's own
-Agent-mode harness, given a persistent conversational front end.** There is no API key in
-this system, no per-message cost to Tobias, and no free-tier-that-runs-out problem — the
-user's own Claude Code / Codex / Gemini CLI / etc. subscription pays for its own usage,
-exactly as it would if they ran that CLI directly. This is not a workaround; for a personal
-open-source tool with no revenue model, it is the *only* sustainable design — a hosted-API
-chatbot would either bankrupt Tobias or require building billing infrastructure that is
-completely out of scope. Confirmed correct, build to this.
+  The fallback's hard part is permissions. A background run has nobody to ask,
+  so a tool call that needs approval is simply DENIED (Claude Code and
+  Antigravity both document this). Claude Code can route each request to a
+  tool the host supplies (`--permission-prompt-tool`); the others need their
+  approvals set ahead of time. ACP's `session/request_permission` is why ACP
+  comes first.
+- **Project preamble:** none needed where the harness reads the repo's
+  `AGENTS.md` (or `CLAUDE.md`) from the working folder, which is how the rules
+  reach it today. Add only the open project's name and the panel in view —
+  two lines, not a prompt.
+- **Permissions:** every request is shown in the page with the choices the
+  harness offered. Never approved silently.
+- **Onboarding check:** is a harness installed at all? The Claude desktop
+  app's Code tab does not put a `claude` command on PATH (checked on the
+  author's Windows machine, 2026-11-29); the command-line tool is a separate
+  install. The chat panel must say so plainly rather than fail to start.
 
-**What's actually new here vs. the existing Agent-mode design:** §5.3's `HarnessAdapter`
-was speced around one-shot jobs (a button click → one prompt → one streamed response →
-done). A chat panel needs multi-turn, back-and-forth conversation. The naive way to get
-that — resend the entire conversation transcript as part of the prompt on every message —
-recreates, at the Studio's chat layer, **exactly the token-burn bug already diagnosed and
-fixed in `novel-translation-mcp`** (§8a): every turn re-pays for the full history, and cost
-grows with conversation length instead of staying flat. That bug is not hypothetical here;
-it is proven to happen the first time this pattern gets built carelessly.
+### 5.4 Panels (first build in bold)
+1. **Project home** — pick a project; one row per server with what it holds for that project, and a status light per ComfyUI from each `check_status`.
+2. **Generic tool panel** (§2.4) — the baseline every server gets for free.
+3. **The two adopted pages**, framed inside the project view: stills review (character-panel) and bubble layout (speech-bubble).
+4. **Chat panel** — §5.5. Optional: the Studio must be fully usable with it closed.
+5. Characters — the bible as a browser (`list_characters`, `get_character`): references, poses, expressions, sheets.
+6. Backgrounds and world — `list_world`, `list_city`, palettes; register a location. The panel a chat window can least replicate.
+7. Animation — a grid of shots with a player, the takes of each, approve.
+8. Music — tracks with a player, approve, beat grid.
+9. Visual novel — the story map, the problems `check_story` reports, start and stop the web preview.
+10. Translation — chapters and their status, the glossary. The translating itself is chat.
+11. Publish — a stub card until §7 is built.
 
-**The fix — session resume, not history replay:**
-```ts
-interface HarnessAdapter {
-  // ...existing run()/cancel() from §5.3...
-  startSession(cwd: string, mcpConfig: string): Promise<string>;      // returns sessionId
-  sendMessage(sessionId: string, message: string): AsyncIterable<HarnessEvent>;
-  // sendMessage resumes the harness's OWN on-disk session state (e.g. Claude Code's
-  // `--resume <sessionId>` / `--continue`, if/as the CLI exposes it) — the Studio
-  // never re-sends prior turns itself. The harness's session storage IS the chat history.
-}
-```
-- **Verify at build time**, same caution as §5.3: confirm the exact resume/continue flag
-  and its guarantees for whichever harness CLI version is current — do not trust flag names
-  written in a planning doc against a moving target.
-- If a harness has no resume capability, the fallback is a *summarized* running context
-  (not full replay) injected each turn — worse than native resume, but still not the
-  token-burn bug. Prefer harnesses/versions that support real resume.
-- One session per chat thread; the Studio tracks `sessionId` per Studio-project (in
-  `project.json` or local state), and is responsible for surfacing/cleaning up orphaned
-  sessions the user abandons.
+**What the gallery panels are for.** The working rule since August (AGENTS.md,
+"Token economy") is that the author judges every render and the AI does not
+look at them, because an image read into a conversation is paid for again on
+every later turn. Panels 5–8 put that rule on a page: every take in front of
+the author, approve as a click, and a note under a picture as the cheap way to
+tell the AI what is wrong with it (§2.3).
 
-**This chat is not "just talk" — it has the ecosystem's tools.** Because Agent-mode
-sessions connect through the same `mcpConfig` as Direct mode (§5.2), a chat message like
-"generate a rainy alley matching my canon" isn't answered by a generic LLM guessing — the
-harness has real tool access to `generate_background`, `list_world`, etc., and can actually
-call them. This is the literal mechanism behind Tobias's framing: talking to the interface
-*is* talking to your subscribed AI client, but in a layer that hands it the whole
-ecosystem's tools, orchestration, and project context — "an actual webcomic production
-digital studio with generative capabilities," not a chatbot bolted on the side.
+### 5.5 The chat layer: a relay to the user's own harness, not a hosted chatbot
+
+**The question this answers** (asked again 2026-11-29, in these terms): can I
+type "help me animate this frame" into the page, have that line go to Claude
+Code, or Codex, or Antigravity, and see the answer in the page, without
+switching windows? **Yes. That is this section, and it is the user's own
+harness doing the answering.** There is no AI of the Studio's own, no API key
+in this system and no bill to Tobias: each user's own subscription pays for its
+own usage, exactly as if they had typed into that harness directly. For a free
+open-source tool with no revenue this is the only design that can last — a
+hosted chatbot would mean either paying for strangers' usage or building
+billing.
+
+**And the chat is not "just talk".** The harness on the other end has the
+toolkit's servers attached, so "generate a rainy alley matching my canon" is
+answered by calling `list_world` and `generate_background`, not by guessing.
+
+**The relay, concretely** (ACP names, §2.2):
+
+1. The first message in a project calls `session/new` with the project's
+   working folder and the toolkit's servers. The session id is saved in Studio
+   state under that project.
+2. Each message is a `session/prompt`. Text, tool calls and results arrive as
+   `session/update` and are drawn as they come.
+3. A tool that needs approval arrives as `session/request_permission` and
+   becomes a pop-up.
+4. The agent process stays up for the life of the conversation, so only the
+   first message pays the startup.
+5. Reopening the project later calls `session/load`, which replays the earlier
+   conversation to the page — so the Studio stores a session id and nothing
+   else. The harness's own storage IS the chat history.
+
+**The trap, unchanged from July: never re-send the transcript.** The naive
+multi-turn chat pastes the whole conversation into each new prompt. Every turn
+then re-pays for all the turns before it, and cost grows with the length of
+the chat. That is the bug already diagnosed and fixed once in
+`novel-translation-mcp` (§8a). Continue the harness's session; never rebuild
+it. If a harness cannot reopen a session, start a fresh one and say so in the
+page — do not fake continuity by replaying.
+
+**Related, from the same rule:** nothing in the relay may put an image into
+the conversation on the user's behalf. "This frame" in a message is a file
+PATH. Whether the AI opens the picture is the harness's own decision under the
+project's rules.
+
+**"Or is it better to just open a new session for the project?"** Both, and
+they do not compete:
+
+- **One conversation per project** is the unit either way. The chat panel
+  keeps one session id per project; someone working in the harness's own
+  window keeps one session per project there.
+- **A harness that already shows a browser beside its chat needs no relay.**
+  The Claude desktop app's Code tab has a browser pane: open the Studio page
+  in it and the chat is already next to the page, with the app's own
+  permission prompts. This is the author's own setup, and for it the chat
+  panel adds nothing.
+- **The relay earns its place for everyone else**: a harness that is only a
+  terminal, where the alternative really is switching windows.
+
+So the chat panel is built, but it is a panel like any other — closable, and
+never the only way to do anything.
 
 **Honest caveats:**
-- **Multi-harness support is a v1-vs-later question, not solved by this design alone.**
-  The adapter pattern makes it *possible* to add Codex/Gemini/other chat later, but each
-  is real, separate work (different CLI flags, different resume semantics, different event
-  formats to normalize). Ship chat with `ClaudeCodeAdapter` only for v1; "whatever the user
-  subscribes to" is the north star the architecture is built toward, not a day-one claim.
-- **Latency:** spawning/resuming a CLI subprocess per message has real startup overhead —
-  this will not feel as instant as a native web chat UI. Set that expectation in the UI
-  (a visible "thinking" state) rather than over-promising snappiness.
-- **Concurrency:** the existing job-queue rule (§5.1 — agent jobs serialized per project)
-  already prevents two chat sessions corrupting one project's state simultaneously; no new
-  rule needed, just confirming it covers this case too.
+- **Nothing here has been run.** The protocol's shape is from its
+  documentation. Whether each harness's ACP mode holds up — on Windows, with
+  seven MCP servers attached, across a `session/load` — is the first thing to
+  find out, with a twenty-line script, before any page is designed around it.
+- **Two of the four routes need Node.** The Claude and Codex adapters are npm
+  packages. Gemini's and Antigravity's ACP modes are built in.
+- **Whose login** — §10 risk 2. Read it before the chat panel is offered to
+  anyone but the author.
+- **Two copies of every server** while a chat is open — §10 risk 7.
 
 ---
 
-## 6. `project.json` schema (v1)
+## 6. Studio state (replaces the July `project.json`)
+
+The July plan made `project.json` "the single source of truth" for a project,
+with each tool's settings inside it. The servers were built to own their own
+truth instead — the character bible, the world bible, the shot and track
+libraries, the lettering style per project, the story graph parsed from the
+scripts. A manifest repeating any of that would be a second definition waiting
+to disagree with the first.
+
+So the Studio keeps only what no server knows, in one file in the user's
+config folder:
 
 ```json
 {
   "schema": 1,
-  "name": "A Starry Knight",
-  "slug": "example_comic",
-  "language": { "source": "en", "targets": ["ja"] },
-  "kind": "webtoon",
-  "tools": {
-    "background": { "project": "example_comic" },
-    "lettering":  { "font_en": "", "font_ja": "", "vertical_ja": true },
-    "video":      { "music": "", "credits": { "story": "Tanaka Tomoyuki" } },
-    "publish":    { "title": "", "author": "Tanaka Tomoyuki", "formats": ["epub", "cbz"] }
-  },
-  "pages": [ { "id": "ch1_p01", "art": "art/ch1_p01.png", "status": "colored" } ]
+  "harness": "claude-code",
+  "recent": ["example_comic"],
+  "projects": {
+    "example_comic": {
+      "title": "A Starry Knight",
+      "aliases": { "music-generation": "example_comic_ost" },
+      "chat": { "session_id": "", "harness": "claude-code" },
+      "panels": { "open": ["home", "characters"] }
+    }
+  }
 }
 ```
-- `tools.background.project` maps to the background server's `project` argument — the bridge to existing v1.2.0 namespacing.
-- `pages[]` is optional in v1 (galleries can just glob folders); it becomes load-bearing for lettering/publication later.
+
+- `aliases` is the table from §2.6, used only where a server knows the project under another name.
+- `chat.session_id` is the whole of the stored chat (§5.5).
+- Nothing here is needed to USE a server. Delete the file and every project is still intact; the Studio only forgets which panels were open.
+
+Two fields other files point at this section for, and where they live now:
+the music for a video is a track in the music server's library, chosen when
+the video is assembled; lettering fonts are set per project in the
+speech-bubble server (`set_project_style`).
 
 ---
 
@@ -445,7 +682,11 @@ Packaging only.
 
 ---
 
-## 7a. Music generation MCP server — 🟡 BUILT 2026-08-06, live generation not yet verified
+## 7a. Music generation MCP server — ✅ SHIPPED (built 2026-08-06)
+
+> As of 2026-11-29 the server is at v0.4.0 with ten tools (approving a track,
+> extending one and pruning the library came later). What follows is the report
+> from the day it was built; its CHANGELOG has the rest.
 
 **Status: shipped and generating.** Lives in `servers/music-generation-mcp/`
 (v0.1.0). Six tools (`generate_track`, `generate_variations`, `list_tracks`,
@@ -534,19 +775,34 @@ a different product — if those appear, stop and split.
 
 ---
 
-## 8. Orchestration skill (built AFTER speech-bubble + publication servers)
+## 8. Orchestration skill — not built, and no longer a prerequisite
 
-A portable markdown skill (AGENTS.md/SKILL.md convention, like anime-production) teaching any
-harness the cross-tool recipes:
+The July plan: a portable markdown skill teaching any harness the cross-tool
+recipes ("make a promo short", "localize a chapter", "publish a chapter"), to
+be built after the speech-bubble and publication servers.
 
-- **"Make a promo short"**: backgrounds → parallax clips → anime-production skill → `video/`.
-- **"Localize chapter to Japanese"**: lettering server (extract → translate → re-typeset vertical JP) → `lettering/ja/`.
-- **"Publish chapter"**: collect pages → publication server → `publish/`.
+**Where it stands, 2026-11-29.** Not built as a packaged skill. Most of its job
+is being done another way, which was not planned and has worked:
 
-Each recipe must include dependency checks ("if the speech-bubble server is not connected,
-guide the user to install it from <repo>") — the skill is also the installer-guide.
-The Studio's Agent mode simply invokes these recipes; the skill remains fully usable
-WITHOUT the Studio (portability is non-negotiable, per the ecosystem's philosophy).
+- **`AGENTS.md` at the repo root** carries the cross-tool working rules, and
+  every harness that reads `AGENTS.md` gets them. Each server has a short
+  `AGENTS.md` of its own pointing at its manual.
+- **Each server sends its own instructions when it connects** (the
+  translation loop, the visual novel's per-scene loop), so a recipe arrives
+  with the tool it belongs to.
+- **The dependency checks** the skill was to carry ("if the speech-bubble
+  server is not connected, guide the user to install it") are one command now:
+  `webcomic-toolkit list`.
+
+What is still missing is what a root rules file cannot do for someone who
+installed from PyPI and never cloned the repo: they have the servers'
+instructions but not the cross-tool rules. If the Studio's command bar is to
+offer named recipes (§2.4), they need a home that ships in the package. Decide
+then whether that is this skill or a `recipes/` folder in the bundle.
+
+"Publish chapter" waits on §7 either way.
+
+The rule that stands: any recipe remains fully usable WITHOUT the Studio.
 
 ---
 
@@ -1945,72 +2201,154 @@ background server is the only remaining consumer.
 
 ---
 
-## 9. Build phases (STRICT order — do not start the interface early)
+## 9. Build phases
 
-- **Phase 0 — prerequisites (separate projects, separate chats):**
-  1. ✅ **Novel Translation MCP** (§8a) — **shipped 2026-07-17**, live in
-     `webcomic-toolkit/servers/novel-translation-mcp/`, portfolio page live.
-  2. Speech-bubble + translation MCP server, comic path (Tier 1: creator-with-source-files
-     only; flattened-image OCR localization is explicitly out of scope for v1). Shares the
-     translation *design principles* above with §8a; whether it shares a code *library* or
-     stays fully separate is a decision for whoever builds it, now that a real second
-     translation server exists to compare against.
-  3. Publication MCP server (§7) — covers EPUB assembly for BOTH the novel path (reflow mode)
-     and the comic path (fixed-layout mode); this is where §8a's deferred v2 work lands.
-  4. Orchestration skill (§8).
-  - **(unordered) Character & Panel server (§8b)** — all three tiers plus Concept
-    Genesis (§8b.6) ✅ **shipped**, live in `webcomic-toolkit/servers/character-panel-mcp/`.
-    Was not a Studio prerequisite and remains not one now that it's built — this
-    was pulled forward out of the unordered slot rather than waiting on the
-    speech-bubble/publication servers, which is exactly what this bullet always
-    said was fine to do. It gets its own Studio panel (character bible browser +
-    panel gallery) on the same generic-panel-first rule as everything else (§2.4),
-    once the Studio itself is underway.
-  *The interface without these is a shell of stub panels — not worth building yet. Still
-  2 of 3 prerequisite servers away, plus the orchestration skill.*
-- **Phase 1 — Studio MVP:** server + projects browser + Backgrounds studio + World bible + command bar (Claude Code adapter). This alone must beat "just use the terminal" for daily background work, or stop and reassess.
-- **Phase 2:** Lettering panel + Video studio.
-- **Phase 3:** Publish studio + polish (job history, error surfaces, onboarding checks: ComfyUI reachable? harness authed? servers installed?).
-- **Phase 4:** Package as Tauri app; `npx` one-command launch; README + website page.
+> Revised 2026-11-29. The July heading read "STRICT order — do not start the
+> interface early", because the interface would have been "a shell of stub
+> panels" over two servers. That reason has expired: seven servers are built
+> and three already have pages.
+
+**Phase 0 — prerequisites: where each one ended up.**
+
+1. ✅ **Novel Translation MCP** (§8a) — shipped 2026-07-17.
+2. ✅ **Speech-bubble server** — built 2026-11-27, v0.2.0. It letters; it does
+   not translate. The translating stays with the harness, so the "shared
+   translation library" this item once asked about was never needed.
+3. **Publication server** (§7) — not built. **No longer a prerequisite**: by
+   the degrade-per-tool rule (§5.2) its panel is a stub card until it exists.
+   Build it when there is a finished book or chapter to publish.
+4. **Orchestration skill** (§8) — not built, not a prerequisite.
+- Built since July and never on this list: the Character & Panel server (now
+  v2.3.0), the Anime Production server, the Music server, the Visual Novel
+  server, and the bundle that installs all seven.
+
+**What gates the Studio now is the author's time, not a missing server.** The
+chapter-one rule (§10 risk 4) stands: the work in production ships first, and
+the Studio is built in the gaps, one independently useful piece at a time.
+
+- **Phase 1a — the test that decides the design (about a day, no page).**
+  A short script that (1) opens an ACP session with one harness with all
+  seven servers attached, sends one message, prints the stream, answers one
+  permission request, then reloads the session in a new process; and (2) runs
+  two copies of one server at once against the same project. If either fails,
+  §2.2 or §5.2 changes before any page is drawn.
+- **Phase 1 — the shell.** `webcomic-toolkit studio`; the project home; the
+  generic tool panel; the review page and the layout page framed inside the
+  project; each server able to report its data root (§2.6). It must beat
+  "three localhost tabs and a terminal", or stop and reassess.
+- **Phase 2 — the chat panel.** The ACP relay (§5.5), permission pop-ups, one
+  conversation per project.
+- **Phase 3 — gallery panels, one at a time, in order of daily use.** Each
+  ships on its own.
+- **Phase 4 — polish.** First-run checks (ComfyUI reachable? a harness
+  installed and signed in? which servers installed?), job history, error
+  surfaces, README and a website page. The Publish panel whenever §7 exists.
+
+The order of Phases 1 and 2 is a judgment and is listed in §12: the shell
+first because it helps the author's own setup, where a chat already sits next
+to the page; the chat first if the goal is other people's harnesses.
 
 ---
 
 ## 10. Risks & honest caveats (carry these into build decisions)
 
-1. **Harness CLI drift** — non-interactive flags/stream formats change between versions. Mitigate: adapter isolates ALL harness-specific code; version-check on startup; fail with a clear message, never a hang.
-2. **Auth/ToS** — driving the user's own installed, logged-in CLI on their machine for their own work is the intended use of these tools' non-interactive modes. Do NOT proxy/authenticate for third parties, do not ship shared credentials, and re-verify each harness's current ToS at build time (this doc is not legal review).
-3. **GPU contention** — ComfyUI can't run two generations at once; the job queue's single-GPU-job rule is mandatory, and agent jobs may ALSO trigger GPU work (the queue must treat an agent job as potentially-GPU).
-4. **Scope creep** — this is a product, and Tobias's time is the scarcest resource. The chapter-one rule applies: the comic ships first; the Studio is built in the gaps, panel by panel, each independently useful.
-5. **Security** — localhost only; sanitized file routes; no secrets in the repo; `.gitignore` from day one (node_modules incident of June 2026 must never recur).
-6. **Windows-first reality** — Tobias develops on Windows; paths, spawn behavior, and ComfyUI locations must be tested there first, POSIX second.
+1. **Harness drift** — ACP is young, and each harness's command-line flags and
+   stream formats change between versions. Mitigate: all harness-specific code
+   sits behind §5.3's interface; check versions on startup; fail with a clear
+   message, never a hang.
+2. **Whose login — unresolved, and the one that could change the design.**
+   Read 2026-11-29, Anthropic's Agent SDK overview and its legal and compliance
+   page say two things. Developers building products, including on the Agent
+   SDK, should use API keys, and may not offer Claude.ai login in their own
+   applications or route requests through a user's plan on the user's behalf.
+   And: this does not stop an end user from signing in to the unmodified
+   Claude Code program with their own subscription. The Studio never asks for,
+   stores or passes on a credential; it starts the harness the user installed
+   and signed in to themselves. Which of those two sentences that falls under
+   is **not settled by the documentation**, and the ACP route for Claude runs
+   through an adapter built on the Agent SDK. Before the chat panel is offered
+   to anyone but the author: get an answer from Anthropic, or use the route
+   that runs the unmodified `claude` program, or leave Claude out of the chat
+   and say why. The same question is open for the others — OpenAI's
+   documentation calls plan login in automation an advanced path and
+   recommends API keys; a developer's question to Google about third-party
+   ACP clients for Antigravity had no answer when checked. This document is
+   not legal review. Do NOT ship shared credentials or sign in on anyone's
+   behalf under any reading.
+3. **GPU contention** — one 6 GB card behind two ComfyUI instances, and
+   ComfyUI runs one job at a time. The Studio cannot own that queue, because
+   the harness renders too (§5.1). Show the real queue; send one job at a
+   time.
+4. **Scope creep** — this is a product, and Tobias's time is the scarcest
+   resource. The work in production ships first.
+5. **Security** — 127.0.0.1 only; file routes limited to declared roots;
+   requests from another origin refused; no secrets in the repo.
+6. **Windows-first reality** — Tobias develops on Windows; paths, how
+   processes are started, and ComfyUI locations are tested there first. The
+   lessons already paid for are in AGENTS.md ("Practical"): start a detached
+   process with its working folder set, never through a `.bat`; capture its
+   output, or a crash leaves no trace.
+7. **Two copies of every server.** With a chat open, the harness runs its own
+   copy of each server and the Studio's direct mode runs another. They share
+   only files. Every server must be checked for what two processes do to it:
+   a state file written whole by each, a page it starts on a fixed port (the
+   review page's 8765), anything held in memory and assumed current. Where a
+   server is not safe, the Studio's copy of it is read-only until it is.
+8. **The `mcp` package pin** — the servers require `mcp<2`. The Studio is a
+   client of the same package; confirm which versions its side works with
+   before release, or a fresh install resolves two incompatible wishes.
 
 ---
 
-## 11. Instructions to the builder (Sonnet 5, read carefully)
+## 11. Instructions to the builder
 
-1. **Do not build the interface first.** Confirm Phase 0 status with Tobias; if the speech-bubble or publication server is unbuilt, offer to build THOSE first (each in its own repo).
-2. **Confirm before adding anything not in this plan** — no extra backends, cloud services, databases, or third-party accounts without explicit sign-off. (Standing rule: Tobias prefers Vercel over Cloudflare and Anthropic over OpenAI if a hosted/AI service is ever genuinely needed — but this plan needs neither.)
-3. **Never commit `node_modules` or build artifacts.** Write the `.gitignore` before the first `npm install`.
-4. **Repo strategy is decided — see §2.5.** Do NOT create separate repos for the new pieces
-   and do NOT touch the two existing repos (`webcomic-background-mcp`, `anime-production-skill`
-   stay exactly as they are). Instead: one new monorepo (name TBD, §12) containing
-   `servers/novel-translation-mcp/` (build first), and later `servers/comic-translation-mcp/`,
-   `servers/publication-mcp/`, `packages/translation-core/`, `skills/orchestration/`. Each
-   server folder is independently installable/runnable with its own manifest + README. Use
-   scoped git tags (`<server>@vX.Y.Z`) once the repo holds more than one server. Do not put
-   any of this inside `tobiasfong-site`.
-5. **Verify current CLI invocation shapes** (`claude --help`) before writing the adapter; do not trust the exact flags in §2.2.
-6. At each phase boundary, stop and demo to Tobias before continuing.
-7. Keep every server independently installable and documented with the same README quality as `webcomic-background-mcp` (GPU/CPU requirements table, step-by-step, troubleshooting).
+1. **Run Phase 1a before anything else**, and show Tobias its output. The
+   whole chat design rests on documentation that has not been run here.
+2. **Confirm before adding anything not in this plan** — no extra back ends,
+   cloud services, databases or third-party accounts without explicit
+   sign-off. (Standing rule: Tobias prefers Vercel over Cloudflare and
+   Anthropic over OpenAI if a hosted or AI service is ever genuinely needed —
+   but this plan needs neither.)
+3. **The Studio lives in this repo** (§2.5), as part of the bundle or beside
+   it, and ships in the `webcomic-toolkit` package. No new repository.
+4. **Do not move, merge or rewrite a server to suit the Studio.** A server
+   that needs a small addition (reporting its data root) gets that addition in
+   its own folder, with its own CHANGELOG entry and version.
+5. **Do not rewrite the review page or the layout page.** Frame them. Read
+   them first — most of what the Studio's server must do, they already do.
+6. **Read AGENTS.md before touching anything that renders.** The Studio will
+   put buttons on generation tools, and every rule there about what to send
+   ComfyUI, and when, applies to a button exactly as it applies to a prompt.
+7. **Verify current invocation shapes** — each harness's own `--help` and the
+   protocol's current documentation — before writing the connector. Do not
+   trust the exact names in §2.2 and §5.3.
+8. At each phase boundary, stop and demo to Tobias before continuing. A change
+   to a page he uses is shown to him before it replaces the one he has.
+9. Keep every server independently installable and documented.
 
 ---
 
-## 12. Open questions for Tobias (decide before Phase 1)
+## 12. Open questions for Tobias
 
-1. Name: "Webcomic Studio"? Something with his branding?
-2. **Name for the new monorepo** (§2.5) holding the translation/publication servers + orchestration skill (e.g. `webcomic-toolkit`, `tobiasfong-mcp-servers`).
-3. Speech-bubble server name & whether novel translation ships inside it at v1 (current plan: yes, shared translation core).
-4. Which fonts he owns/licenses for lettering (affects defaults in `project.json`).
-5. Monorepo public from day one, or private until the first server (Novel Translation MVP) is solid?
-6. Does the Studio page join the portfolio site at Phase 1 or Phase 4? Does the new monorepo get its own portfolio page once the Novel Translation MVP ships, same as the other tools?
-7. Name for the Character & Panel server (§8b): `character-panel-mcp`? `webcomic-character-mcp`? And when to build it — is a writer friend committed enough to be its first real user (the best forcing function for scope)?
+Numbering is kept from July because server code cites it.
+
+1. Name: "Webcomic Studio"? Something with his branding? — **open.**
+2. Name for the monorepo — **answered:** `webcomic-toolkit` (§2.5).
+3. Speech-bubble server name, and whether translation ships inside it —
+   **answered:** `speech-bubble-mcp`; translation stays with the harness.
+4. Which fonts he owns or licenses for lettering — **open.** The speech-bubble
+   server ships with defaults that are not his decision; real ones are set per
+   project with `set_project_style`.
+5. Monorepo public from day one? — **answered:** public.
+6. Does the Studio get a portfolio page at Phase 1 or Phase 4? — **open.**
+7. Name for the Character & Panel server — **answered:** `character-panel-mcp`.
+
+New with the 2026-11-29 revision:
+
+8. **Python instead of Node and React (§4).** This revision changed a decision
+   the July plan called chosen. The reasons are in §4; it is his to confirm or
+   reverse before Phase 1.
+9. **Shell first, or chat first (§9)?**
+10. **The login question (§10 risk 2).** Whether to ask Anthropic before the
+    chat panel is public, and what to do about Claude in the chat until there
+    is an answer.
