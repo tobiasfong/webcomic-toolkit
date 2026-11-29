@@ -2,3 +2,7 @@
 # names; the repo is public. Back them up privately, never here.
 state/
 output/
+# Package build artifacts (python -m build)
+*.egg-info/
+build/
+dist/

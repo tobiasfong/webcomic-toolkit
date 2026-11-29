@@ -12,8 +12,10 @@ OUTPUTS follow the toolkit's rule of one folder per kind of file, so the author
 finds them where he finds everything else:
   images -> servers/character-panel-mcp/output/<project>/lettered/
   videos -> servers/anime-production-mcp/output/<project>/lettered/
-A server installed on its own, without those siblings, writes to its own
-output/ instead. SPEECH_BUBBLE_STATE, SPEECH_BUBBLE_IMAGE_OUT and
+A server cloned on its own, without those siblings, writes to its own
+output/ instead. Installed as a package (pip, uvx), its folder is inside the
+Python environment, which an upgrade replaces, so state and output go to
+~/speech-bubble-mcp/ instead. SPEECH_BUBBLE_STATE, SPEECH_BUBBLE_IMAGE_OUT and
 SPEECH_BUBBLE_VIDEO_OUT override each location.
 """
 
@@ -26,17 +28,21 @@ import time
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 SERVERS = os.path.dirname(BASE)
+# requirements.txt ships with the repo but not in the package, so its presence
+# tells a cloned server from an installed one.
+IN_REPO = os.path.isfile(os.path.join(BASE, "requirements.txt"))
+HOME = BASE if IN_REPO else os.path.join(os.path.expanduser("~"), "speech-bubble-mcp")
 
 
 def state_dir() -> str:
-    return os.environ.get("SPEECH_BUBBLE_STATE") or os.path.join(BASE, "state")
+    return os.environ.get("SPEECH_BUBBLE_STATE") or os.path.join(HOME, "state")
 
 
 def _sibling_output(name: str, env: str) -> str:
     if os.environ.get(env):
         return os.environ[env]
     sib = os.path.join(SERVERS, name, "output")
-    return sib if os.path.isdir(sib) else os.path.join(BASE, "output")
+    return sib if IN_REPO and os.path.isdir(sib) else os.path.join(HOME, "output")
 
 
 def image_root() -> str:

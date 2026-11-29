@@ -1,5 +1,7 @@
 # speech-bubble-mcp
 
+<!-- mcp-name: io.github.tobiasfong/speech-bubble -->
+
 Lettering for comics and manga videos, as an MCP server: speech bubbles,
 thought bubbles, caption boxes, shouts and whispers, drawn onto a still page or
 animated over a video shot. Runs on the CPU, with no model, no network and no
@@ -18,6 +20,20 @@ timing the fades.
 | Languages | English, Japanese (vertical or horizontal), Chinese, Korean |
 
 ## Install
+
+### From PyPI (simplest)
+
+With [uv](https://docs.astral.sh/uv/) installed, there is nothing to clone:
+
+```bash
+claude mcp add -s user speech-bubble -e SPEECH_BUBBLE_FFMPEG=/path/to/ffmpeg -- uvx speech-bubble-mcp
+```
+
+or `pip install speech-bubble-mcp` and register the `speech-bubble-mcp`
+command. Installed this way, styles, saved lettering and output go to
+`~/speech-bubble-mcp/`. The layout page is the `speech-bubble-layout` command.
+
+### From the repo
 
 ```bash
 git clone https://github.com/tobiasfong/webcomic-toolkit
@@ -66,6 +82,7 @@ never edited on the page.
 
 ```
 python layout_server.py <layout.json> [port]      # http://127.0.0.1:8766/
+speech-bubble-layout <layout.json> [port]         # the same, when installed from PyPI
 ```
 
 The layout file is `{"project", "lang", "shots": [{"id", "frame", "script",

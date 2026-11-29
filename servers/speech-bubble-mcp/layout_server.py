@@ -157,8 +157,14 @@ class H(BaseHTTPRequestHandler):
             return self.send(500, {"error": str(e)})
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point, both for `python layout_server.py` and the installed `speech-bubble-layout`
+    command; PATH and PORT are read from the command line when this module loads."""
     if not PATH or not os.path.isfile(PATH):
-        sys.exit("usage: python layout_server.py <layout.json> [port]")
+        sys.exit("usage: speech-bubble-layout <layout.json> [port]   (or: python layout_server.py ...)")
     print(f"http://127.0.0.1:{PORT}/", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

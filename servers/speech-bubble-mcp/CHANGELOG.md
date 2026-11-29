@@ -4,6 +4,15 @@
 
 Lettering a whole episode: 87 shots, 127 bubbles.
 
+### Packaging
+
+- **On PyPI as `speech-bubble-mcp`**, and listed in the MCP Registry as
+  `io.github.tobiasfong/speech-bubble`. `uvx speech-bubble-mcp` runs it with
+  nothing to clone; `speech-bubble-layout` opens the layout page. Installed
+  this way it keeps state and output in `~/speech-bubble-mcp/`; a clone keeps
+  writing where it always has. Released by tag through
+  `.github/workflows/publish-speech-bubble.yml`.
+
 ### Added
 
 - **The layout page** (`layout_server.py`, `layout_page.html`). Every shot on

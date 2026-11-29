@@ -1,0 +1,47 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tobiasfong/speech-bubble",
+  "title": "Speech Bubble",
+  "description": "Letters comics and manga videos: speech bubbles, thought balloons and captions, on stills or video.",
+  "websiteUrl": "https://tobiasfong.github.io/projects/speech-bubble.html",
+  "repository": {
+    "url": "https://github.com/tobiasfong/webcomic-toolkit",
+    "source": "github",
+    "subfolder": "servers/speech-bubble-mcp"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "speech-bubble-mcp",
+      "version": "0.2.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "SPEECH_BUBBLE_FFMPEG",
+          "description": "Path to an ffmpeg binary. Needed only for video, and only if ffmpeg is not on PATH.",
+          "isRequired": false
+        },
+        {
+          "name": "SPEECH_BUBBLE_STATE",
+          "description": "Folder for project styles and saved lettering. Default: ~/speech-bubble-mcp/state",
+          "isRequired": false
+        },
+        {
+          "name": "SPEECH_BUBBLE_IMAGE_OUT",
+          "description": "Folder for lettered images. Default: ~/speech-bubble-mcp/output",
+          "isRequired": false
+        },
+        {
+          "name": "SPEECH_BUBBLE_VIDEO_OUT",
+          "description": "Folder for lettered videos. Default: ~/speech-bubble-mcp/output",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

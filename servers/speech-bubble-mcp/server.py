@@ -44,16 +44,23 @@ Usage discipline:
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 
 from PIL import Image
 from mcp.server.fastmcp import FastMCP
 
-import bubbles as bb
-import lettering as lt
-import script as sc
-import store
-import video as vd
+# The sibling modules import each other by plain name. Run from the repo, that
+# works because this folder is the script's folder; installed from PyPI, this
+# file lives inside the speech_bubble_mcp package, so its folder has to be put
+# on the path for the same imports to resolve.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import bubbles as bb  # noqa: E402
+import lettering as lt  # noqa: E402
+import script as sc  # noqa: E402
+import store  # noqa: E402
+import video as vd  # noqa: E402
 
 mcp = FastMCP("speech-bubble")
 
@@ -329,5 +336,10 @@ def check_status() -> dict:
             "video_output": os.path.join(store.video_root(), "<project>", "lettered")}
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point for the installed `speech-bubble-mcp` command."""
     mcp.run()
+
+
+if __name__ == "__main__":
+    main()

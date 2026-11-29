@@ -1,0 +1,49 @@
+# The PyPI package. The repo layout is untouched: this folder IS the package
+# (package-dir maps speech_bubble_mcp to "."), so `python server.py` from a
+# clone and `uvx speech-bubble-mcp` from PyPI run the same files.
+#
+# Releasing: bump `version` here AND in server.json (both places), then push a
+# tag `speech-bubble-v<version>`. .github/workflows/publish-speech-bubble.yml
+# checks the three agree, builds, uploads to PyPI by Trusted Publishing and
+# publishes server.json to the MCP Registry. No token is stored anywhere.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "speech-bubble-mcp"
+version = "0.2.0"
+description = "Lettering for comics and manga videos: speech bubbles, thought balloons and captions on stills or video, as an MCP server."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Tobias Fong" }]
+requires-python = ">=3.10"
+keywords = ["mcp", "comics", "manga", "lettering", "speech-bubbles", "webcomic"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Graphics",
+]
+# The mcp upper bound is load-bearing (see requirements.txt): mcp 2.0 removed
+# mcp.server.fastmcp, which this server imports.
+dependencies = [
+    "mcp>=1.2.0,<2",
+    "Pillow>=10.0.0",
+    "numpy>=1.24.0",
+]
+
+[project.urls]
+Homepage = "https://tobiasfong.github.io/projects/speech-bubble.html"
+Repository = "https://github.com/tobiasfong/webcomic-toolkit/tree/master/servers/speech-bubble-mcp"
+Changelog = "https://github.com/tobiasfong/webcomic-toolkit/blob/master/servers/speech-bubble-mcp/CHANGELOG.md"
+
+[project.scripts]
+speech-bubble-mcp = "speech_bubble_mcp.server:main"
+speech-bubble-layout = "speech_bubble_mcp.layout_server:main"
+
+[tool.setuptools]
+packages = ["speech_bubble_mcp"]
+package-dir = { "speech_bubble_mcp" = "." }
+
+[tool.setuptools.package-data]
+speech_bubble_mcp = ["layout_page.html"]
