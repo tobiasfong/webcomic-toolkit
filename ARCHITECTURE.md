@@ -513,7 +513,7 @@ error`) so the page never knows which harness ran.
 1. **Project home** — pick a project; one row per server with what it holds for that project, and a status light per ComfyUI from each `check_status`.
 2. **Generic tool panel** (§2.4) — the baseline every server gets for free.
 3. **The two adopted pages**, framed inside the project view: stills review (character-panel) and bubble layout (speech-bubble).
-4. **Chat panel** — §5.5. Optional: the Studio must be fully usable with it closed.
+4. **The chatbot (chat panel)** — §5.5. Optional: the Studio must be fully usable with it closed.
 5. Characters — the bible as a browser (`list_characters`, `get_character`): references, poses, expressions, sheets.
 6. Backgrounds and world — `list_world`, `list_city`, palettes; register a location. The panel a chat window can least replicate.
 7. Animation — a grid of shots with a player, the takes of each, approve.
@@ -529,7 +529,11 @@ every later turn. Panels 5–8 put that rule on a page: every take in front of
 the author, approve as a click, and a note under a picture as the cheap way to
 tell the AI what is wrong with it (§2.3).
 
-### 5.5 The chat layer: a relay to the user's own harness, not a hosted chatbot
+### 5.5 The chatbot: a relay to the user's own harness, with no AI of its own
+
+**"The chat", "the chat panel" and "the chatbot" are one thing in this
+document:** the box in the Studio page where the user types to their AI and
+reads its answers.
 
 **The question this answers** (asked again 2026-11-29, in these terms): can I
 type "help me animate this frame" into the page, have that line go to Claude
@@ -539,8 +543,8 @@ harness doing the answering.** There is no AI of the Studio's own, no API key
 in this system and no bill to Tobias: each user's own subscription pays for its
 own usage, exactly as if they had typed into that harness directly. For a free
 open-source tool with no revenue this is the only design that can last — a
-hosted chatbot would mean either paying for strangers' usage or building
-billing.
+chatbot with an AI the Studio hosted itself would mean either paying for
+strangers' usage or building billing.
 
 **And the chat is not "just talk".** The harness on the other end has the
 toolkit's servers attached, so "generate a rainy alley matching my canon" is
