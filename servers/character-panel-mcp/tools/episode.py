@@ -255,6 +255,27 @@ def bg_chars(ep: dict, f: dict) -> list[str]:
     return [pool[(start + i) % len(pool)] for i in range(min(k, len(pool)))]
 
 
+def _props(ep: dict, f: dict, _unused: str | None = None) -> list[tuple[str, dict]]:
+    """The frame's registered props ("props": [id, ...]), from output/<project>/_props/props.json, each with its reference image's path. Each goes in as a reference after the characters, named in the
+    prompt by "name_in_prompt" (default: the prop's name) with its description. A prop drawn in words only needs
+    no entry here."""
+    # A scene's own props come first: a prop that lives in the place (the plush in his room) must reach EVERY
+    # picture there, or the ones that only name it in words get a new one each time (2026-11-30, episode 3).
+    scene = ep.get("scenes", {}).get(f.get("scene") or "", {})
+    ids = list(dict.fromkeys(scene.get("props", []) + f.get("props", [])))
+    if not ids:
+        return []
+    base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "output", ep["project"], "_props")
+    reg = json.load(open(os.path.join(base, "props.json"), encoding="utf-8"))
+    out = []
+    for pid in ids:
+        p = dict(reg[pid])
+        p.setdefault("name_in_prompt", p.get("prompt_name") or p["name"])
+        p["path"] = os.path.join(base, p["reference"])
+        out.append((pid, p))
+    return out
+
+
 def prompt_for(ep: dict, f: dict) -> str:
     scene = ep.get("scenes", {}).get(f.get("scene") or "", {})
     room = scene.get("room_word", "room")          # what the place is called in the prompt ("hall", "office")
@@ -276,10 +297,13 @@ def prompt_for(ep: dict, f: dict) -> str:
         parts.append(f"The only other people in the {room} are {seated} spread out "
                      f"across the background, and they are {who}: "
                      + "; ".join(_char(ep["project"], c)["description"].rstrip(". ") for c in bg) + ".")
+    props = _props(ep, f)
+    for i, (pid, p) in enumerate(props):
+        parts.append(f"The {p['name_in_prompt']} is the one shown in image {n + 1 + len(bg) + i}: {p['description']}.")
     if scene.get("plate"):
         # the place as an IMAGE: an empty plate keeps strangers out where words could not
-        parts.append(f"The setting is the room shown in image {n + 1 + len(bg)}, exactly as it is there, with only "
-                     f"the characters named above in it.")
+        parts.append(f"The setting is the room shown in image {n + 1 + len(bg) + len(props)}, exactly as it is "
+                     f"there, with only the characters named above in it.")
     if n > 1:
         parts.append("Each keeps the face, hair and costume of their own reference image.")
     elif n == 1:
@@ -296,7 +320,8 @@ def refs_for(path: str, ep: dict, f: dict) -> list[str]:
     ep_dir = os.path.dirname(os.path.abspath(path))
     crops = f.get("ref_top", {})        # {character_id: fraction of the reference's height to keep}
     refs = [padded(ep_dir, ep["project"], c, crops.get(c)) for c in f.get("chars", []) + bg_chars(ep, f)]
-    plate = ep.get("scenes", {}).get(f.get("scene") or "", {}).get("plate")
+    refs += [p["path"] for _, p in _props(ep, f, ep_dir)]
+    plate =ep.get("scenes", {}).get(f.get("scene") or "", {}).get("plate")
     if plate:
         refs.append(plate if os.path.isabs(plate) else os.path.join(ep_dir, plate))
     return refs
@@ -311,6 +336,9 @@ def render(path: str, no: int) -> str | None:
     ep = load(path)
     f = frame(ep, no)
     if f.get("reuse") or f.get("status") == "fix":   # "fix": a stale queued reroll must not overwrite that intent
+        return None
+    if f.get("skip_once"):            # a queued reroll called off: the page has no way to take one out of its line
+        update(path, no, skip_once=False)
         return None
     if not f.get("prompt"):
         raise ValueError(f"picture {no} has no prompt yet")
@@ -392,6 +420,41 @@ def approve(path: str, no: int, index: int = -1) -> dict:
         f["renders"] = [{"file": f["approved"], "kind": "approved"}]   # the card shows only the approved picture
         save(path, ep)
         return f
+
+
+def insert_after(path: str, after: int, fields: dict) -> dict:
+    """Insert a new picture right after picture `after`: every later picture moves up one number, and its approved
+    file (approved/pNN.png) is renamed with it, highest first so nothing is overwritten. Frame files in frames/ keep
+    their names (they are referenced by path). Run only while nothing is rendering or editing: a job that is writing
+    to a picture by number would land on the wrong one.
+    fields: the new frame's own keys (staging, script, chars, prompt, renders...); its number and section are set here."""
+    ep_dir = os.path.dirname(os.path.abspath(path))
+    with LOCK:
+        ep = load(path)
+        later = sorted((f for f in ep["frames"] if f["no"] > after), key=lambda f: -f["no"])
+        for f in later:
+            old, new = f["no"], f["no"] + 1
+            a_old = os.path.join(ep_dir, "approved", f"p{old:02d}.png")
+            a_new = os.path.join(ep_dir, "approved", f"p{new:02d}.png")
+            if os.path.exists(a_old):
+                os.replace(a_old, a_new)
+            rel_old, rel_new = f"approved/p{old:02d}.png", f"approved/p{new:02d}.png"
+            if f.get("approved") == rel_old:
+                f["approved"] = rel_new
+            for r in f.get("renders", []):
+                if r["file"] == rel_old:
+                    r["file"] = rel_new
+            f["no"] = new
+        base = frame(ep, after)
+        nf = {"section": base.get("section"), "scene": base.get("scene"), "script": [], "staging": "", "chars": [],
+              "extras": [], "costumes": {}, "prompt": "", "reuse": None, "notes": "", "renders": [],
+              "status": "review"}
+        nf.update(fields)
+        nf["no"] = after + 1
+        ep["frames"].append(nf)
+        ep["frames"].sort(key=lambda f: f["no"])
+        save(path, ep)
+        return nf
 
 
 def hold_reroll(path: str, no: int) -> bool:

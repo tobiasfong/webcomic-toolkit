@@ -62,6 +62,7 @@ function draw(){
       ${state.errors[f.no]?`<div class="err">${esc(state.errors[f.no])}</div>`:''}
       ${ahead>0?`<div class="staging">in line: ${ahead} ahead</div>`:ahead===0?`<div class="staging">next up</div>`:''}
       ${f.reuse?'':`<div class="row">${done?`<span class="st approved">✓ Approved</span>
+      ${cur&&cur!==f.approved?`<button class="ok" onclick="post('/approve',{no:${f.no},index:${i}})">Approve this one instead</button>`:''}
       <button onclick="if(confirm('Reroll picture ${f.no}? It stays approved until you approve a new one.'))post('/reroll',{no:${f.no}})">Reroll anyway</button>
       <button title="Keep it approved, but fix one part (a box edit). Say what in the note." onclick="fix(${f.no})">Needs a fix anyway</button>`:`<button class="ok" ${rs.length&&!busy?'':'disabled'} onclick="post('/approve',{no:${f.no},index:${i}})">Approve this one</button>
       <button ${busy?'disabled':''} onclick="post('/reroll',{no:${f.no}})">${rs.length?'Reroll':'Render'}</button>
