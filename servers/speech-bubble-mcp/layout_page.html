@@ -44,7 +44,7 @@ function draw(){
     main.appendChild(c);io.observe(c)}
 }
 const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting&&!e.target.dataset.loaded){e.target.dataset.loaded=1;fetchShot(e.target)}},{rootMargin:'600px'});
-async function fetchShot(card){busy(card,true);try{const r=await fetch('/render/'+card.dataset.id);const d=await r.json();if(!r.ok)throw d.error;paint(card,d)}catch(e){card.querySelector('.err').textContent='Could not render: '+e}busy(card,false)}
+async function fetchShot(card,tries=3){busy(card,true);try{const r=await fetch('/render/'+card.dataset.id);const d=await r.json();if(!r.ok)throw d.error;paint(card,d);card.querySelector('.err').textContent=''}catch(e){if(tries>1){await new Promise(z=>setTimeout(z,800));return fetchShot(card,tries-1)}card.querySelector('.err').textContent='Could not render: '+e}busy(card,false)}
 function busy(card,on){card.querySelector('.busy').style.display=on?'block':'none'}
 function paint(card,d){
   const st=card.querySelector('.stage');st.querySelectorAll('img,.box,.tail').forEach(n=>n.remove());

@@ -42,6 +42,7 @@ PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8766
 PAGE_FILE = os.path.join(HERE, "layout_page.html")      # re-read per load, so page edits need no restart
 PREVIEW_W, PREVIEW_H = 960, 540
 LOCK = threading.Lock()
+RENDER_LOCK = threading.Lock()
 FRAMES: dict[str, Image.Image] = {}
 
 
@@ -123,9 +124,11 @@ class H(BaseHTTPRequestHandler):
                                                   "note": s.get("note", ""), "n": len(s["bubbles"])}
                                                  for s in doc["shots"]]})
             if path.startswith("/render/"):
-                doc = load()
-                shot = find(doc, path.rsplit("/", 1)[1])
-                jpg, boxes = render(doc, shot)
+                # one render at a time: two at once dropped connections (2026-11-30), and the page then waited forever
+                with RENDER_LOCK:
+                    doc = load()
+                    shot = find(doc, path.rsplit("/", 1)[1])
+                    jpg, boxes = render(doc, shot)
                 return self.send(200, {"boxes": boxes, "image": "data:image/jpeg;base64,"
                                        + __import__("base64").b64encode(jpg).decode("ascii")})
             return self.send(404, {"error": "not found"})
