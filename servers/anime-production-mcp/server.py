@@ -920,6 +920,71 @@ def check_status() -> dict:
     return status
 
 
+# --------------------------------------------------------------------------- whole episodes
+
+from tools import episode_anim as ea  # noqa: E402
+
+
+@mcp.tool()
+def episode_animation_status(episode_path: str) -> dict:
+    """Where a whole episode's animation stands: per picture, whether its motion prompt is checked, how many takes it
+    has, whether it is approved (has a FINAL) or queued; plus the runner's line and the take rendering now.
+
+    episode_path: the character-panel episode file (episode.json). The episode's motion prompts, take log, line and
+    edits all live beside it -- see tools/episode_anim.py for the files."""
+    return ea.status(episode_path)
+
+
+@mcp.tool()
+def check_motion_prompts(episode_path: str, nos: list[int]) -> list[dict]:
+    """Each picture's motion prompt beside the author's staging, with the prop and place words the prompt names that
+    the author did not (`check_on_still`). LOOK at each approved still for those words, then mark the prompts
+    checked; a prompt that names a thing not in the picture makes LTX invent it.
+
+    Two rules that cost rerolls when broken: a motion prompt names ONLY what should move (a named hand or held object
+    gets animated and redrawn -- a stethoscope became a hairband); and a person in shot with no instruction is free
+    to do anything (a comatose patient sat up), so name background people and what they do."""
+    return ea.check_prompts(episode_path, nos)
+
+
+@mcp.tool()
+def mark_motion_prompts_checked(episode_path: str, nos: list[int]) -> dict:
+    """Record that these pictures' CURRENT prompts were checked against their stills. Editing a prompt afterwards
+    unchecks it."""
+    return {"checked": ea.mark_checked(episode_path, nos)}
+
+
+@mcp.tool()
+def animate_episode(episode_path: str, nos: list[int], seeds: list[int] | None = None, front: bool = False,
+                    force: bool = False) -> dict:
+    """Put pictures in the episode's ONE animation line and make sure its runner is going; returns at once.
+
+    One runner renders the line a take at a time (ComfyUI is serial anyway; several scripts submitting at once made
+    every fix wait behind other shots). `front` puts these pictures at the head of the line -- use it for the
+    author's fixes. A picture already queued keeps its place and gets the new seeds. Each take uses the picture's
+    approved still, or its "start_frame"/"end_frame" from episode.json, and its prompt from motions.json; a picture
+    whose prompt is not checked is refused (force=True overrides). Takes land in animation_log.jsonl beside the
+    episode; watch them with episode_animation_status."""
+    return ea.queue(episode_path, nos, seeds, front, force)
+
+
+@mcp.tool()
+def unqueue_episode_shots(episode_path: str, nos: list[int]) -> dict:
+    """Take pictures out of the episode's line. NEVER stops the take being rendered -- it finishes and is recorded
+    (the author's rule: don't cancel anything mid-render)."""
+    return ea.unqueue(episode_path, nos)
+
+
+@mcp.tool()
+def approve_episode_take(episode_path: str, no: int, shot_id: str | None = None) -> dict:
+    """Publish a take as the picture's FINAL (default: its newest successful take) -- ONLY on the author's say-so --
+    and apply the picture's entry in shot_edits.json beside the episode, if any: a frame trim
+    ({"keep_12fps": [a, b]} or {"drop_12fps": [a, b]}, indices on the 12 fps grid as counted on a contact sheet) or
+    a finished version built outside the take ({"final_from": "<file>"}: a two-clip join, an overlay, a speed change).
+    Each edit is applied once per take."""
+    return ea.approve_take(episode_path, no, shot_id)
+
+
 def main() -> None:
     """Entry point for the installed `anime-production-mcp` command."""
     mcp.run()

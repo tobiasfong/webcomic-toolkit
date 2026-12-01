@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- **Whole-episode lettering as tools** (`episode_letter.py`): `build_plain_shots`
+  (each approved animation as a plain 1920x1080, 24 fps video, every WebP frame
+  held for its own duration so trims and speed changes play as approved),
+  `episode_tail_sheets` (gridded hold-frame sheets labeled with the speakers, to
+  read the tails off), `build_lettering_layout` (the layout page's file, the
+  author's placements kept on a rebuild) and `letter_episode` (every shot
+  lettered as placed, then joined). They were per-episode scripts; a new
+  episode now needs only its files: `tails.json` and `lettering.json` beside
+  the episode.
+- **The double-layered balloon**: one line said by two characters at once. A
+  bubble with `"double": {"tail": [x, y]}` gets a second outline behind and
+  offset from it, empty, with its own tail to the second speaker. It is one
+  sprite, so the layout page drags it as one balloon.
+
 ### Changed
 
 - **The layout page's `/state` reports the file it is serving** (`path`), as

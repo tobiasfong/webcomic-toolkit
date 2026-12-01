@@ -336,6 +336,52 @@ def check_status() -> dict:
             "video_output": os.path.join(store.video_root(), "<project>", "lettered")}
 
 
+# --------------------------------------------------------------------------- whole episodes
+
+import episode_letter as el  # noqa: E402
+
+
+@mcp.tool()
+def build_plain_shots(episode_path: str, nos: list[int] | None = None) -> list[dict]:
+    """Every approved animation of an episode (FINAL_<episode>_pNN.webp, from the anime-production server) as a plain
+    1920x1080, 24 fps video -- what lettering starts from. Each WebP frame is held for its own duration, so trims,
+    cut stalls and speed changes play exactly as approved. Rebuild a picture after its FINAL changes.
+
+    episode_path: the character-panel episode file (episode.json); the episode's lettering files live beside it
+    (see episode_letter.py)."""
+    return el.build_plain_shots(episode_path, nos)
+
+
+@mcp.tool()
+def episode_tail_sheets(episode_path: str) -> dict:
+    """Gridded contact sheets of every speaking shot's HOLD frame (its last frame, where its bubbles sit), labeled
+    with the speakers' initials, to read each speaker's mouth position off as [x, y] fractions of the frame. Write
+    them to tails.json beside the episode: {"tails": {"<no>": {"<speaker as the script writes it>": [x, y]}},
+    "second_tails": {"<no>": [x, y]}} -- a picture in second_tails gets a double-layered balloon for a line said by
+    two characters at once. Returns the sheets, every picture's speakers and any tails still missing."""
+    return el.tail_sheets(episode_path)
+
+
+@mcp.tool()
+def build_lettering_layout(episode_path: str) -> dict:
+    """The layout page's file (lettering_layout.json) for an episode: every script line as a bubble on its shot's
+    hold frame, with a recommended position and its tail. Positions, widths and tails the author has already set on
+    the page are KEPT, so re-run it freely after a script change. Extra lettering that is not a script line ("TO BE
+    CONTINUED") comes from lettering.json's "extra". Then open the page: layout_server.py <layout> 8766."""
+    return el.build_layout(episode_path)
+
+
+@mcp.tool()
+def letter_episode(episode_path: str, nos: list[int] | None = None, assemble: bool = True) -> dict:
+    """Letter an episode's shots exactly as the author placed their bubbles on the layout page, then join the episode
+    into <project>_<episode>_en.mp4 with a timeline. Each bubble fades in once the one before has been read; a shot
+    holds its last frame for whatever reading time its animation does not cover. Timing comes from lettering.json
+    ("timing": cps 24, min_read 1.2, lead 0.4, fade 0.3, tail 0.6, target 0 -- target stretches the last shot's
+    hold so the episode lands on a song's end). `nos` re-letters just those shots; the episode is re-joined once
+    every shot has been lettered."""
+    return el.letter(episode_path, nos, assemble, letter_video=letter_video)
+
+
 def main() -> None:
     """Entry point for the installed `speech-bubble-mcp` command."""
     mcp.run()

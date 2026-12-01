@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+**Whole episodes through ONE animation line** (`tools/episode_anim.py`).
+`animate_episode` puts pictures in an episode's line and starts its runner,
+which renders a take at a time; `front` puts the author's fixes at the head,
+and a picture already queued keeps its place. `unqueue_episode_shots` takes
+pictures out without ever touching the take being rendered. Learned on a
+72-picture episode: several scripts submitting at once made every fix wait
+behind other shots, and stopping a script whose job was rendering lost that
+take. Also `episode_animation_status`, `check_motion_prompts` /
+`mark_motion_prompts_checked` (a prompt must be checked against its still, and
+an edited prompt is unchecked) and `approve_episode_take`, which applies the
+picture's recorded edit (a frame trim, a cut stall, or a finished two-clip or
+overlay version) on approval. A new episode needs only its files beside
+episode.json, no code.
+
 ## 3.6.0 — 2026-11-29
 
 ### Packaging

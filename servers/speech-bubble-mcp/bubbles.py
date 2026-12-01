@@ -313,8 +313,32 @@ def plan(bubbles: list[dict], lang: str, frame: tuple[int, int], style: Style,
         else:
             p.cx, p.cy = auto_center(p, frame, out, busy, style, i)
         p.sprite, p.x0, p.y0 = draw(p, style, seed=b.get("seed", i))
+        if b.get("double"):
+            p.sprite, p.x0, p.y0 = _double(p, b["double"], frame, style, b.get("seed", i))
         out.append(p)
     return out
+
+
+DOUBLE_OFFSET = (-0.10, -0.16)   # the back balloon, as a fraction of the body's width and height: up and to the left
+
+
+def _double(p: Placed, spec: dict, frame, style: Style, seed):
+    """The manga double-layered balloon, for one line said by two characters at once (the author's call,
+    2026-12-02): a second outline of the same balloon behind and offset from the first, with no
+    text and its own tail to the second speaker, and the lettered balloon on top. Returned as ONE sprite, so placing,
+    dragging and describing it works exactly as for any balloon.
+    spec: {"tail": [x, y] or a named position -- the second speaker; "offset": [dx, dy] optional}"""
+    dx, dy = spec.get("offset", DOUBLE_OFFSET)
+    back = Placed(p.id + "_back", p.body, p.cx + dx * 2 * p.body.hw, p.cy + dy * 2 * p.body.hh,
+                  resolve_tail({"tail": spec.get("tail")}, frame))
+    bsp, bx, by = draw(back, style, seed=seed, text=False)
+    x0, y0 = min(bx, p.x0), min(by, p.y0)
+    x1 = max(bx + bsp.width, p.x0 + p.sprite.width)
+    y1 = max(by + bsp.height, p.y0 + p.sprite.height)
+    img = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
+    img.alpha_composite(bsp, (bx - x0, by - y0))
+    img.alpha_composite(p.sprite, (p.x0 - x0, p.y0 - y0))
+    return img, x0, y0
 
 
 # --- geometry -----------------------------------------------------------------
@@ -492,9 +516,9 @@ def _flash_lines(d: ImageDraw.ImageDraw, p: Placed, ox, oy, rng: random.Random):
         d.polygon([((x - ox) * SS, (y - oy) * SS) for x, y in pts], fill=255)
 
 
-def draw(p: Placed, style: Style, seed=0):
+def draw(p: Placed, style: Style, seed=0, text=True):
     """Render one bubble to an RGBA sprite. Returns (sprite, x0, y0) with the
-    sprite's top-left corner in frame pixels."""
+    sprite's top-left corner in frame pixels. text=False draws the balloon empty (a double balloon's back layer)."""
     rng = random.Random(f"{p.id}:{seed}")
     prims = primitives(p, rng)
     fs = p.body.font_px
@@ -534,7 +558,8 @@ def draw(p: Placed, style: Style, seed=0):
            + np.array(fill, np.float32)[None, None, :] * fa[..., None])
     rgba = np.dstack([rgb, sa * 255.0]).clip(0, 255).astype(np.uint8)
     img = Image.fromarray(rgba, "RGBA")
-    _draw_text(img, p, (p.cx - x0) * SS, (p.cy - y0) * SS, txt)
+    if text:
+        _draw_text(img, p, (p.cx - x0) * SS, (p.cy - y0) * SS, txt)
     img = img.resize((x1 - x0, y1 - y0), Image.LANCZOS)
     return img, x0, y0
 

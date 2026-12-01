@@ -10,6 +10,13 @@ releases are tagged `character-panel-mcp@vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- **A scene's own sentence for its background person** (`"bg_sentence"` in an episode scene, with `{who}`
+  and `{desc}`). For one fixed figure in a fixed place, such as a patient in the bed: the generic "seated at
+  the tables, spread out across the background" put him anywhere, and with no one named the bed came back
+  empty in every picture of the room.
+
 ### Fixed
 
 - **`open_review` reuses a page already open on the episode, on any port from 8765 to 8784**, and says

@@ -291,7 +291,13 @@ def prompt_for(ep: dict, f: dict) -> str:
                      + f". These {len(extras)} are the only other people in the {room}.")
     n = len(f.get("chars", []))
     bg = bg_chars(ep, f)
-    if bg:
+    if bg and scene.get("bg_sentence"):
+        # a scene whose background person is ONE fixed figure in a fixed place (a patient in the bed, 2026-12-01:
+        # without him every picture of the sickroom showed an empty bed), said in the scene's own words
+        who = ", ".join(f"the character from image {n + 1 + i}" for i in range(len(bg)))
+        parts.append(scene["bg_sentence"].format(who=who, desc="; ".join(
+            _char(ep["project"], c)["description"].rstrip(". ") for c in bg)))
+    elif bg:
         who = ", ".join(f"the character from image {n + 1 + i}" for i in range(len(bg)))
         seated = scene.get("bg_lead", "{n} people seated at the tables").format(n=len(bg))
         parts.append(f"The only other people in the {room} are {seated} spread out "
