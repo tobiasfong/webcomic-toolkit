@@ -12,6 +12,8 @@ because installing an MCP server never registers it with a client by itself.
     webcomic-toolkit setup --only speech-bubble,music-generation
     webcomic-toolkit json               an "mcpServers" block for clients configured by
                                         JSON (Claude Desktop, Cursor, and others)
+    webcomic-toolkit studio             open Webcomic Studio, one local app with a tab per
+                                        tool page (studio.py; --help for its options)
 
 setup never overwrites: a name Claude Code already has is left alone and
 reported, so running it twice is harmless.
@@ -141,7 +143,14 @@ def main() -> None:
     s.add_argument("--dry-run", action="store_true", help="print the commands instead of running them")
     j = sub.add_parser("json", help='print an "mcpServers" block for JSON-configured clients')
     j.add_argument("--only", help="comma-separated names")
-    args = p.parse_args()
+    sub.add_parser("studio", add_help=False,
+                   help="open Webcomic Studio: one local app with a tab per tool page (--help for options)")
+    args, rest = p.parse_known_args()
+    if args.cmd == "studio":
+        from . import studio
+        sys.exit(studio.main(rest))
+    if rest:
+        p.error("unrecognized arguments: " + " ".join(rest))
     sys.exit({"list": cmd_list, "setup": cmd_setup, "json": cmd_json}[args.cmd](args))
 
 

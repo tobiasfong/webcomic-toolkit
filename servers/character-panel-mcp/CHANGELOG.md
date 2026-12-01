@@ -8,6 +8,18 @@ This server lives in the [`webcomic-toolkit`](https://github.com/tobiasfong/webc
 monorepo (`servers/character-panel-mcp`) alongside its sibling servers from day one;
 releases are tagged `character-panel-mcp@vX.Y.Z`.
 
+## [Unreleased]
+
+### Fixed
+
+- **`open_review` reuses a page already open on the episode, on any port from 8765 to 8784**, and says
+  which port in its result. It used to check only the port it was given, so with Webcomic Studio showing
+  an episode elsewhere it could start a second page on the same episode file, and two pages saving one
+  file overwrite each other.
+- **`render_frames` queues on the page serving that episode**, not just whatever answers on `port`. Given
+  the wrong port it could have rendered the numbers from another episode. With no page open on the
+  episode it now says to call `open_review` first.
+
 ## [2.3.0] — 2026-11-29 — episodes of stills, from script to approved pictures
 
 The first manga-video episode (87 stills) was reviewed on the 2.2.0 page and repaired by one-off scripts.

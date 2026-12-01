@@ -40,3 +40,6 @@ webcomic-toolkit = "webcomic_toolkit.cli:main"
 
 [tool.setuptools]
 packages = ["webcomic_toolkit"]
+
+[tool.setuptools.package-data]
+webcomic_toolkit = ["studio_page.html"]

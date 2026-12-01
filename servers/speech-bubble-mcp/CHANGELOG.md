@@ -1,5 +1,14 @@
 # Changelog — speech-bubble-mcp
 
+## Unreleased
+
+### Changed
+
+- **The layout page's `/state` reports the file it is serving** (`path`), as
+  the character server's review page already does. Webcomic Studio uses it to
+  find a page already open on an episode's layout rather than starting a
+  second one.
+
 ## v0.2.0 — 2026-11-29
 
 Lettering a whole episode: 87 shots, 127 bubbles.

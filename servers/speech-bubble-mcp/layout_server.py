@@ -119,7 +119,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, f.read(), "text/html; charset=utf-8")
             if path == "/state":
                 doc = load()
-                return self.send(200, {"project": doc["project"], "lang": doc.get("lang", "en"),
+                return self.send(200, {"project": doc["project"], "lang": doc.get("lang", "en"), "path": PATH,
                                        "shots": [{"id": s["id"], "script": s.get("script", []),
                                                   "note": s.get("note", ""), "n": len(s["bubbles"])}
                                                  for s in doc["shots"]]})

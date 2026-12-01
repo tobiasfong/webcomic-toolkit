@@ -1193,6 +1193,24 @@ from tools import still_fix as fix
 _REVIEW_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "review_server.py")
 
 
+_REVIEW_PORTS = range(8765, 8785)      # where review pages may be: this tool's default and Webcomic Studio's range
+
+
+def _review_port_for(path: str) -> int | None:
+    """The port of a review page already serving this episode file, or None. All ports are asked at once:
+    on Windows a refused connection to a closed local port takes about two seconds."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def ask(port):
+        try:
+            st = _page(port, timeout=1.0)
+        except (OSError, ValueError):
+            return None
+        return port if os.path.normcase(st.get("path") or "") == os.path.normcase(path) else None
+    with ThreadPoolExecutor(max_workers=len(_REVIEW_PORTS)) as pool:
+        return next((p for p in pool.map(ask, _REVIEW_PORTS) if p), None)
+
+
 def _page(port: int, path: str = "/state", body: dict | None = None, timeout: float = 5.0):
     req = _url.Request(f"http://127.0.0.1:{port}{path}",
                        data=_json.dumps(body).encode() if body is not None else None,
@@ -1287,14 +1305,20 @@ def open_review(episode_path: str, port: int = 8765) -> dict:
     note and asks for a fix. It renders rerolls itself, one at a time, a clicked one ahead of the rest. It runs
     as its own windowless process, so it keeps going between conversations; its log is review_server.log
     beside the episode file.
+
+    A page already serving this episode on any port from 8765 to 8784 is reused (Webcomic Studio opens
+    episodes there too); the result's `port` is where it is.
     """
     p = os.path.abspath(episode_path)
     if not os.path.isfile(p):
         raise FileNotFoundError(p)
+    # A page already open on this episode, on ANY port, is the one to use: Webcomic Studio may have opened it
+    # elsewhere, and two pages on one episode file would overwrite each other's saves.
+    running = _review_port_for(p)
+    if running:
+        return {"url": f"http://127.0.0.1:{running}/", "port": running, "already_running": True}
     try:
         st = _page(port)
-        if os.path.normcase(st.get("path", "")) == os.path.normcase(p):
-            return {"url": f"http://127.0.0.1:{port}/", "already_running": True}
         raise RuntimeError(f"port {port} is serving another episode ({st.get('path')}); pass another port")
     except OSError:
         pass
@@ -1307,7 +1331,7 @@ def open_review(episode_path: str, port: int = 8765) -> dict:
         time.sleep(0.5)
         try:
             _page(port)
-            return {"url": f"http://127.0.0.1:{port}/", "already_running": False}
+            return {"url": f"http://127.0.0.1:{port}/", "port": port, "already_running": False}
         except OSError:
             continue
     raise RuntimeError(f"the review page did not start; see {os.path.join(os.path.dirname(p), 'review_server.log')}")
@@ -1332,8 +1356,19 @@ def render_frames(episode_path: str, nos: list[int], port: int = 8765, front: bo
         elif not f.get("reuse"):
             go.append(no)
     if go:
+        # Queue on the page serving THIS episode. `port` alone once could have been another episode's page:
+        # the numbers would have been rendered from the wrong episode.
+        p = os.path.abspath(episode_path)
+        try:
+            ok = os.path.normcase(_page(port).get("path") or "") == os.path.normcase(p)
+        except (OSError, ValueError):
+            ok = False
+        if not ok:
+            port = _review_port_for(p)
+            if not port:
+                raise RuntimeError("no review page is open on this episode; call open_review first")
         _page(port, "/queue", {"nos": go, "front": front})
-    return {"queued": go, "held": held}
+    return {"queued": go, "held": held, "port": port}
 
 
 @mcp.tool()

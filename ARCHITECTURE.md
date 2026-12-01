@@ -23,7 +23,7 @@
 > §3–§6, §8 and §9–§12) against the servers as they are actually built. The
 > July plan was written when two servers existed; seven do now, they install
 > from one Python package, and three of them already serve a local page of
-> their own. **Nothing of the Studio itself is built yet.** Section numbers are
+> their own. **The Studio's first build landed 2026-12-01** (§9). Section numbers are
 > unchanged, because server code and READMEs cite them.
 >
 > **In one line, as decided with Tobias the same day:** a local app with a
@@ -51,7 +51,7 @@ A **single local interface** that unifies Tobias's webcomic/animation ecosystem:
 | Music generation server (BGM / theme songs for teasers & MVs, local) | MCP server (GPU, ComfyUI) | ✅ Shipped, v0.4.0 (§7a) | `tobiasfong/webcomic-toolkit` (`servers/music-generation-mcp`) |
 | The bundle (`pip install webcomic-toolkit`: all seven servers, plus a command that registers them with a client) | Python package | ✅ Shipped, v0.1.0 | `tobiasfong/webcomic-toolkit` (`bundle`) |
 | Orchestration skill ("make a promo short" etc.) | Agent skill | 🔜 Planned (§8) | — |
-| **The Studio itself** (this document's subject) | Local web app | 🔜 Planned, not started (§9) | — |
+| **The Studio itself** (this document's subject: a project picker and a tab per tool page) | Local web app | ✅ First build 2026-12-01 (§9) | `tobiasfong/webcomic-toolkit` (`bundle/webcomic_toolkit/studio.py`) |
 
 **Background Generator — next step, 3D props via OBJ import (not yet built):** v1.8.0
 shipped `generate_prop_scene` with exactly one parametric mesh (a bicycle), hand-coded the
@@ -391,7 +391,7 @@ What follows from that:
 ### 5.1 Studio server
 - Serves the frame page.
 - `GET /api/projects` — the projects the connected servers know, and for each, what it has a page for (episodes, layouts).
-- Starts, restarts and stops a tab's page on the file the user picked, the way that server's own tool starts it: detached, windowless, on 127.0.0.1.
+- `POST /api/open` — finds the page already serving the picked file, or starts it the way that server's own tool does: detached, windowless, on 127.0.0.1. Only files it listed itself; it never stops a page.
 - Refuses any request whose `Host` or `Origin` is not this machine, so another site open in the same browser cannot drive it.
 - Serves no project files itself while every tab is a server's own page. The moment a tab is drawn by the app, every file route must check the path against a root a server declared (§2.6).
 
@@ -2067,29 +2067,28 @@ background server is the only remaining consumer.
 chapter-one rule (§10 risk 2) stands: the work in production ships first, and
 the Studio is built in the gaps, one independently useful piece at a time.
 
-- **Phase 1 — the app frame, with the two pages that already exist as its
-  first tabs.** `webcomic-toolkit studio` opens one page: a project picker, a
-  tab bar, and two tabs — stills review (character-panel) and bubble layout
-  (speech-bubble). Each tab IS that server's own page, unchanged, started the
-  way its tool starts it today. Switching tabs switches pages; nothing is
-  merged into one page, and each server still works without the app. It
-  must beat "two localhost tabs and remembering which port is which", or
-  stop and reassess. One thing to settle while building it, and one limit:
-  - **Which episode or layout a tab opens.** Both pages today take one file
-    and a fixed port (8765, 8766). The frame has to list a project's episodes
-    and layouts — through the servers' own tools where they exist — and
-    start or restart the page on the right file.
-  - **Nothing else yet.** No project home, no generic tool panel. Two tabs
-    that work beat eight that are stubs.
-- **Phase 2 — more tabs, one at a time, as a tool needs one.** A future tool
-  with a page of its own (panel layouts, say) gets a tab; §5.4 lists the
-  other candidates. Each tab is built by and lives with the server whose
-  files it edits, and ships on its own. A tab the app itself draws, rather
-  than a server's page, is the point where each server must be able to report
-  where its files are (§2.6).
-- **Phase 3 — polish.** First-run checks (ComfyUI reachable? which servers
-  installed?), error surfaces, README and a website page. The Publish tab
-  whenever §7 exists.
+- **The first build — ✅ built 2026-12-01.** `webcomic-toolkit studio` (or
+  `python bundle/webcomic_toolkit/studio.py` in a clone) starts the app in
+  the background on port 8760. One page: a project picker, an episode picker,
+  and two tabs — stills review (character-panel) and bubble layout
+  (speech-bubble). Each tab IS that server's own page, unchanged; switching
+  tabs switches pages, and each server still works without the app.
+  - **How it finds things.** An episode is an `episode.json` under the
+    character server's output folder (`<project>/<episode>/`), and its bubble
+    layout is the `lettering_layout.json` beside it. Where that folder is
+    comes from the character server's own `_home.py`, not a copy of its rule.
+  - **How it opens a page.** It looks for a page already serving that file on
+    ports 8765–8784 and uses it; otherwise it starts one, with that server's
+    own interpreter, on the page's usual port or the next free one. It never
+    stops a page: the review page may be rendering.
+  - **What the servers needed.** The layout page's `/state` now names its
+    file, as the review page's did. And `open_review` and `render_frames` in
+    the character server now find the page serving an episode on any of those
+    ports, because with the app open an episode can be on a port other than
+    8765, and two pages on one episode file overwrite each other.
+- **After that, nothing is planned.** A tab is added only when a tool gets a
+  page of its own (panel layouts, say, if that tool is ever built). Each tab
+  is built by and lives with the server whose files it edits.
 
 "The frame" means the app around the tabs: the project picker and the tab bar.
 (The July plan and the first draft of this revision called it "the shell".)
@@ -2129,8 +2128,9 @@ came with it (harness drift, whose login) went with it.
 
 ## 11. Instructions to the builder
 
-1. **Phase 1 is a tab bar around two pages that already work.** Keep it that
-   small, and demo it to Tobias before a third tab is started.
+1. **The app is a tab bar around pages that already work** (built
+   2026-12-01). Keep it that small. A new tab comes only with a tool that has
+   a page of its own, and is demoed to Tobias before it ships.
 2. **Confirm before adding anything not in this plan** — no extra back ends,
    cloud services, databases or third-party accounts without explicit
    sign-off. (Standing rule: Tobias prefers Vercel over Cloudflare and

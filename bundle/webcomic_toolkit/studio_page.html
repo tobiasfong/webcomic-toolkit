@@ -1,0 +1,135 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Webcomic Studio</title>
+<style>
+:root{--bg:#f6f5f3;--card:#fff;--ink:#1d1c1a;--mute:#6b6862;--line:#e2dfda;--accent:#3a5bd9;--err:#c0392b}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#21201e;--ink:#ecebe8;--mute:#a19d96;--line:#34322f;--accent:#8aa2ff;--err:#ff7b6b}}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:18px;padding:0 16px;height:48px;border-bottom:1px solid var(--line);flex:none}
+.bar b{font-size:15px;font-weight:650;letter-spacing:.01em;white-space:nowrap}
+.pick{display:flex;align-items:center;gap:8px}
+.pick label{color:var(--mute);font-size:13px}
+select{font:inherit;font-size:14px;padding:4px 8px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+nav{display:flex;gap:2px;height:100%;margin-left:6px}
+nav button{font:inherit;font-size:14px;background:none;border:0;border-bottom:2px solid transparent;color:var(--mute);
+  padding:0 14px;height:100%;cursor:pointer}
+nav button:hover{color:var(--ink)}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+nav button:disabled{opacity:.4;cursor:default}
+.where{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap}
+.where a{color:inherit}
+main{flex:1;position:relative;min-height:0}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg);display:none}
+iframe.on{display:block}
+.msg{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--mute)}
+.msg.on{display:grid}.msg p{margin:4px 0;max-width:560px}.msg .err{color:var(--err)}
+code{font-size:13px}
+</style></head><body>
+<div class="bar">
+  <b>Webcomic Studio</b>
+  <div class="pick"><label for="proj">Project</label><select id="proj"></select></div>
+  <div class="pick"><label for="ep">Episode</label><select id="ep"></select></div>
+  <nav role="tablist">
+    <button role="tab" id="t-review" data-tab="review" aria-selected="true">Stills review</button>
+    <button role="tab" id="t-layout" data-tab="layout" aria-selected="false">Bubble layout</button>
+  </nav>
+  <span class="where" id="where"></span>
+</div>
+<main>
+  <iframe id="f-review" title="Stills review"></iframe>
+  <iframe id="f-layout" title="Bubble layout"></iframe>
+  <div class="msg" id="msg"><div id="msgtext"></div></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const KINDS = ["review", "layout"];
+const NAMES = {review: "stills review", layout: "bubble layout"};
+let data = {projects: {}}, tab = "review";
+const shown = {review: null, layout: null};     // the file each frame shows now
+const urls = {review: null, layout: null};
+const pending = {review: null, layout: null};
+const remember = (k, v) => { try { localStorage.setItem("studio." + k, v) } catch (e) {} };
+const recall = k => { try { return localStorage.getItem("studio." + k) } catch (e) { return null } };
+
+function say(html) { $("msgtext").innerHTML = html; $("msg").classList.add("on"); }
+function quiet() { $("msg").classList.remove("on"); }
+
+function episode() {
+  const eps = data.projects[$("proj").value] || [];
+  return eps.find(e => e.episode === $("ep").value) || null;
+}
+
+function fillEpisodes(want) {
+  const eps = data.projects[$("proj").value] || [];
+  $("ep").innerHTML = eps.map(e => `<option>${esc(e.episode)}</option>`).join("");
+  if (want && eps.some(e => e.episode === want)) $("ep").value = want;
+}
+
+async function show() {
+  for (const k of KINDS) {
+    $("t-" + k).setAttribute("aria-selected", k === tab ? "true" : "false");
+    $("f-" + k).classList.toggle("on", false);
+  }
+  quiet(); $("where").textContent = "";
+  const e = episode();
+  if (!e) {
+    say(Object.keys(data.projects).length
+      ? "<p>Pick an episode.</p>"
+      : `<p>No episodes found.</p><p>An episode is an <code>episode.json</code> under <code>${esc(data.output || "the character server's output folder")}</code>, one folder per project and episode.</p>`);
+    return;
+  }
+  const file = e[tab];
+  if (!file) {
+    say(tab === "layout"
+      ? `<p>No bubble layout for <b>${esc(e.episode)}</b> yet.</p><p>Ask your AI to build one; it goes beside the episode as <code>lettering_layout.json</code>, and appears here on reload.</p>`
+      : "<p>No episode file.</p>");
+    return;
+  }
+  if (!data.have[tab]) {
+    say(`<p class="err">The ${tab === "review" ? "character-panel" : "speech-bubble"} server isn't installed where this app can find it.</p>`);
+    return;
+  }
+  if (shown[tab] === file && urls[tab]) {
+    $("f-" + tab).classList.add("on"); where(); return;
+  }
+  say(`<p>Opening ${NAMES[tab]} for <b>${esc(e.episode)}</b>…</p><p>The first time takes a few seconds while the page starts.</p>`);
+  const ask = tab, token = file;
+  pending[ask] = token;
+  try {
+    const r = await fetch("/api/open", {method: "POST", headers: {"Content-Type": "application/json"},
+                                         body: JSON.stringify({kind: ask, path: file})});
+    const j = await r.json();
+    if (pending[ask] !== token) return;          // the author picked something else meanwhile
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    shown[ask] = file; urls[ask] = j.url;
+    $("f-" + ask).src = j.url;
+    if (tab === ask) { quiet(); $("f-" + ask).classList.add("on"); where(); }
+  } catch (err) {
+    if (pending[ask] === token && tab === ask) say(`<p class="err">${esc(err.message)}</p>`);
+  }
+}
+
+function where() {
+  const u = urls[tab];
+  $("where").innerHTML = u ? `<a href="${esc(u)}" target="_blank" rel="noopener" title="Open this page on its own">${esc(u.replace(/\/$/, ""))}</a>` : "";
+}
+
+async function load() {
+  const r = await fetch("/api/projects");
+  data = await r.json();
+  const names = Object.keys(data.projects);
+  $("proj").innerHTML = names.map(n => `<option>${esc(n)}</option>`).join("");
+  const p = recall("project");
+  if (p && names.includes(p)) $("proj").value = p;
+  fillEpisodes(recall("episode:" + $("proj").value));
+  const t = recall("tab"); if (KINDS.includes(t)) tab = t;
+  show();
+}
+
+$("proj").onchange = () => { remember("project", $("proj").value); fillEpisodes(recall("episode:" + $("proj").value)); show(); };
+$("ep").onchange = () => { remember("episode:" + $("proj").value, $("ep").value); show(); };
+for (const k of KINDS) $("t-" + k).onclick = () => { tab = k; remember("tab", k); show(); };
+load().catch(err => say(`<p class="err">${esc(err.message)}</p>`));
+</script>
+</body></html>
