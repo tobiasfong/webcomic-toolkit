@@ -279,7 +279,7 @@ def build_layout(episode_path: str) -> dict:
         no = f["no"]
         bs = recommend([dict(b) for b in specs[no]]) + [dict(b) for b in extra.get(no, [])]
         for b in bs:
-            for k in ("at", "max_width", "tail"):              # his placements win over the recommendation
+            for k in ("at", "max_width", "tail", "start"):     # his placements and timings win over the recommendation
                 if b["id"] in old and k in old[b["id"]]:
                     b[k] = old[b["id"]][k]
         hp = os.path.join(hold_dir, f"p{no:02d}.png")
@@ -296,8 +296,12 @@ def build_layout(episode_path: str) -> dict:
 # --------------------------------------------------------------------------- lettering
 
 def _plan(shot, base, t):
+    """Each bubble's start and the shot's length. A bubble may carry its own "start" (seconds into the shot): it
+    comes in no earlier than that -- for a line that must wait for the action (a cough after the man sits up)."""
     start, starts, need = t["lead"], [], 0.0
     for b in shot["bubbles"]:
+        if b.get("start") is not None:
+            start = max(start, float(b["start"]))
         read = max(t["min_read"], len(b["text"]) / t["cps"])
         starts.append(round(start, 3))
         need = start + read + t["tail"]
