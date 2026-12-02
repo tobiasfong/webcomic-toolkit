@@ -14,7 +14,8 @@ The layout file it reads and writes:
      "shots": [{"id": "14", "frame": "C:/.../hold/p14.png", "script": ["..."],
                 "bubbles": [{"id": "p14_1", "kind": "speech", "text": "...", "tail": [x, y], "at": [x, y],
                              "max_width": 0.3}, ...]}]}
-Positions are fractions of the frame, so the half-size preview here and the 1920x1080 encode agree.
+Positions are fractions of the frame. The preview is lettered at 1920x1080, the encode size, and then shrunk, so it
+shows exactly what the video will.
 
     python layout_server.py <layout.json> [port]      -> http://127.0.0.1:<port>/   (default 8766)
 
@@ -40,7 +41,8 @@ import store  # noqa: E402
 PATH = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ""
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8766
 PAGE_FILE = os.path.join(HERE, "layout_page.html")      # re-read per load, so page edits need no restart
-PREVIEW_W, PREVIEW_H = 960, 540
+PREVIEW_W, PREVIEW_H = 960, 540       # what the page shows
+ENCODE_W, ENCODE_H = 1920, 1080       # what the bubbles are lettered at, the size every shot is encoded at
 LOCK = threading.Lock()
 RENDER_LOCK = threading.Lock()
 FRAMES: dict[str, Image.Image] = {}
@@ -62,26 +64,31 @@ def frame(shot: dict) -> Image.Image:
     key = (shot["frame"], os.path.getmtime(shot["frame"]))     # a replaced hold frame shows on the next load
     if key not in FRAMES:
         with Image.open(shot["frame"]) as im:
-            FRAMES[key] = im.convert("RGBA").resize((PREVIEW_W, PREVIEW_H), Image.LANCZOS)
+            FRAMES[key] = im.convert("RGBA").resize((ENCODE_W, ENCODE_H), Image.LANCZOS)
     return FRAMES[key]
 
 
 def render(doc: dict, shot: dict) -> tuple[bytes, list[dict]]:
-    """The lettered preview of one shot, and each bubble's body box and tail as fractions of the frame."""
+    """The lettered preview of one shot, and each bubble's body box and tail as fractions of the frame.
+
+    Lettered at the ENCODE size and only then shrunk for the page. Lettering the half-size frame directly does not
+    scale: type sizes round and the padding does not shrink with the frame, so on episode 5 (2026-12-02) a bubble
+    whose first line sat 10 px inside the top edge here sat 27 px ABOVE it in the video -- the author placed it by
+    this page and lost the line."""
     style = bb.Style.from_dict(store.get_project(doc["project"]))
+    W, H = ENCODE_W, ENCODE_H
     base = frame(shot)
-    size = (PREVIEW_W, PREVIEW_H)
-    placed = bb.plan(shot["bubbles"], doc.get("lang", "en"), size, style, image=base)
-    img = Image.alpha_composite(base, bb.layer(size, placed)).convert("RGB")
+    placed = bb.plan(shot["bubbles"], doc.get("lang", "en"), (W, H), style, image=base)
+    img = Image.alpha_composite(base, bb.layer((W, H), placed)).convert("RGB")
+    img = img.resize((PREVIEW_W, PREVIEW_H), Image.LANCZOS)
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=88)
     boxes = []
     for b, p in zip(shot["bubbles"], placed):
         ex, ey = p.extents()
         boxes.append({"id": p.id, "kind": p.body.kind,
-                      "box": [(p.cx - ex) / PREVIEW_W, (p.cy - ey) / PREVIEW_H,
-                              (p.cx + ex) / PREVIEW_W, (p.cy + ey) / PREVIEW_H],
-                      "at": [round(p.cx / PREVIEW_W, 4), round(p.cy / PREVIEW_H, 4)],
+                      "box": [(p.cx - ex) / W, (p.cy - ey) / H, (p.cx + ex) / W, (p.cy + ey) / H],
+                      "at": [round(p.cx / W, 4), round(p.cy / H, 4)],
                       "tail": b.get("tail") if isinstance(b.get("tail"), list) else None,
                       "max_width": b.get("max_width", style.max_width),
                       "lines": p.body.layout.lines})

@@ -26,6 +26,12 @@
   waited on the decoder, both idle, with no file ever written. Every ffmpeg and
   ffprobe call now gets `stdin=DEVNULL`, and ffmpeg also gets `-nostdin`. After
   the fix a whole 48-shot episode lettered and joined in about a minute.
+- **The layout page now shows exactly what the video will.** It lettered its
+  preview on a half-size frame, and lettering does not scale exactly (type
+  sizes round, the padding stays fixed), so a first line the page showed 10 px
+  inside the top edge was drawn 27 px above it in the video and lost. The
+  preview is now lettered at the 1920x1080 encode size and only then shrunk
+  for the page.
 
 ### Changed
 
