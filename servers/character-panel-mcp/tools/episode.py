@@ -119,7 +119,10 @@ class _CrossProcessLock:
         return False
 
 
-LOCK = _CrossProcessLock("character_panel_episode.lock")
+# Kept across importlib.reload (the review page reloads this module before every render): a fresh lock object made
+# mid-save opened a second handle on the lock file while the old one held it, and the page waited on ITSELF forever
+# (2026-12-03, two inserted pictures queued at once).
+LOCK = globals().get("LOCK") or _CrossProcessLock("character_panel_episode.lock")
 STATUSES = ("todo", "queued", "rendering", "review", "reroll", "fix", "approved")
 QC_STATES = ("pending", "fail", "fixing", "pass")
 

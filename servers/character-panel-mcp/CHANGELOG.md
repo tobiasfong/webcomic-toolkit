@@ -26,6 +26,11 @@ releases are tagged `character-panel-mcp@vX.Y.Z`.
 - **`render_frames` queues on the page serving that episode**, not just whatever answers on `port`. Given
   the wrong port it could have rendered the numbers from another episode. With no page open on the
   episode it now says to call `open_review` first.
+- **The review page could freeze for good on its own file lock.** Its render worker reloads `tools/episode.py`
+  before every render, and the reload made a new cross-process lock object while a page thread was in the
+  middle of a save holding the old one. The new object opened a second handle on the lock file, so the page
+  waited on itself: every request hung and `render_frames` timed out. Queuing two new pictures at once
+  triggered it. The lock now survives a reload.
 
 ## [2.3.0] — 2026-11-29 — episodes of stills, from script to approved pictures
 
