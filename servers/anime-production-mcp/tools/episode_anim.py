@@ -224,8 +224,17 @@ def _spawn(ep: Episode):
     if os.name == "nt":
         flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     log = open(ep.f("anim_runner.log"), "a", encoding="utf-8")
-    subprocess.Popen([sys.executable, os.path.abspath(__file__), "run", ep.path], cwd=HERE, stdout=log, stderr=log,
-                     stdin=subprocess.DEVNULL, creationflags=flags, close_fds=True)
+    cmd = [sys.executable, os.path.abspath(__file__), "run", ep.path]
+    # CREATE_BREAKAWAY_FROM_JOB: the MCP host runs this server inside a job object, and a runner left in it is killed
+    # when the server process exits. On 2026-12-03 one died between ComfyUI finishing a take and logging it: no error,
+    # the take never reached the log, and the line sat "rendering" with the GPU idle. Fall back to the plain launch
+    # where the job forbids breaking away.
+    try:
+        subprocess.Popen(cmd, cwd=HERE, stdout=log, stderr=log, stdin=subprocess.DEVNULL, close_fds=True,
+                         creationflags=flags | (0x01000000 if os.name == "nt" else 0))
+    except OSError:
+        subprocess.Popen(cmd, cwd=HERE, stdout=log, stderr=log, stdin=subprocess.DEVNULL, close_fds=True,
+                         creationflags=flags)
     _write(ep.f("anim_runner.json"), {"pid": None, "heartbeat": time.time(), "current": None, "starting": True})
 
 

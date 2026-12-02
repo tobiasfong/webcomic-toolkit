@@ -16,6 +16,14 @@ picture's recorded edit (a frame trim, a cut stall, or a finished two-clip or
 overlay version) on approval. A new episode needs only its files beside
 episode.json, no code.
 
+**The animation runner now outlives the server that started it.** It was
+started inside the MCP host's job object, so it was killed whenever that server
+process exited. One died between ComfyUI finishing a take and the runner logging
+it: no error, the take never reached the log, and the line sat "rendering" with
+the GPU idle for nine minutes. It is now started outside the job, as the
+character server's review page already is, falling back to the plain launch
+where the job forbids that.
+
 ## 3.6.0 — 2026-11-29
 
 ### Packaging
