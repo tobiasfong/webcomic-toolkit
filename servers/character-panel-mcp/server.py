@@ -1325,8 +1325,16 @@ def open_review(episode_path: str, port: int = 8765) -> dict:
     log = open(os.path.join(os.path.dirname(p), "review_server.log"), "ab")
     flags = (_subprocess.DETACHED_PROCESS | _subprocess.CREATE_NEW_PROCESS_GROUP
              | getattr(_subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else 0
-    _subprocess.Popen([sys.executable, "-u", _REVIEW_PY, p, str(port)], stdin=_subprocess.DEVNULL,
-                      stdout=log, stderr=log, creationflags=flags, close_fds=True)
+    # CREATE_BREAKAWAY_FROM_JOB: the MCP host runs this server inside a job object, and a child left in it died
+    # whenever the server restarted -- twice in one afternoon (2026-12-02), each time taking the page's render queue
+    # and orphaning its running render. Fall back to the plain launch where the job forbids breaking away.
+    cmd = [sys.executable, "-u", _REVIEW_PY, p, str(port)]
+    try:
+        _subprocess.Popen(cmd, stdin=_subprocess.DEVNULL, stdout=log, stderr=log, close_fds=True,
+                          creationflags=flags | (0x01000000 if os.name == "nt" else 0))
+    except OSError:
+        _subprocess.Popen(cmd, stdin=_subprocess.DEVNULL, stdout=log, stderr=log, creationflags=flags,
+                          close_fds=True)
     for _ in range(40):
         time.sleep(0.5)
         try:
