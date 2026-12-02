@@ -35,6 +35,12 @@
 
 ### Changed
 
+- **An episode series' lettering follows its sorted folder.** In a project
+  whose animation output has a `takes/` folder, an episode's plain and lettered
+  shot videos go in `<project>/<episode>/plain/` and `.../lettered/`, beside
+  its FINALs, and the finished episode video and its timeline go in
+  `<project>/videos/` (`store.episode_home`, `Episode.home` / `.videos`). The
+  anime-production server publishes FINALs by the same rule.
 - **The layout page's `/state` reports the file it is serving** (`path`), as
   the character server's review page already does. Webcomic Studio uses it to
   find a page already open on an episode's layout rather than starting a

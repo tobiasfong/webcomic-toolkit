@@ -63,6 +63,11 @@ class Episode:
         self.project, self.name = doc["project"], doc["episode"]
         self.frames = sorted(doc["frames"], key=lambda f: f["no"])
         self.out = os.path.join(ANIME_OUTPUT, self.project)
+        # a sorted project (one with takes/, as an episode series is) keeps each episode's FINALs, plain/ and
+        # lettered/ in <project>/<episode>/ and the finished videos in <project>/videos/ (store.episode_home)
+        sorted_ = os.path.isdir(os.path.join(self.out, "takes"))
+        self.home = os.path.join(self.out, self.name) if sorted_ else self.out
+        self.videos = os.path.join(self.out, "videos") if sorted_ else self.out
 
     def f(self, name):
         return os.path.join(self.dir, name)
@@ -71,10 +76,10 @@ class Episode:
         return f"{self.name}_p{no:02d}"
 
     def final(self, no):
-        return os.path.join(self.out, f"FINAL_{self.shot(no)}.webp")
+        return os.path.join(self.home, f"FINAL_{self.shot(no)}.webp")
 
     def plain(self, no):
-        return os.path.join(self.out, "plain", f"{self.shot(no)}.mp4")
+        return os.path.join(self.home, "plain", f"{self.shot(no)}.mp4")
 
     def src(self, f):
         """The picture whose animation a frame plays (a frame may reuse another's)."""
@@ -352,9 +357,11 @@ def letter(episode_path: str, nos: list[int] | None = None, assemble: bool = Tru
 def join(ep: Episode, rows) -> dict:
     """Join the lettered shots end to end without re-encoding (ffmpeg's concat reader, stream copy -- seconds, where
     re-encoding frame by frame took ~15 minutes). Every shot comes out of the same encoder at the same size and
-    rate, so the streams join cleanly. Writes <project>_<episode>_en.mp4 and a timeline beside it."""
+    rate, so the streams join cleanly. Writes <project>_<episode>_en.mp4 and a timeline beside it, in the project's
+    videos/ when it has one."""
     ff = video.find_ffmpeg()
-    out = os.path.join(ep.out, f"{ep.project}_{ep.name}_en.mp4")
+    out = os.path.join(ep.videos, f"{ep.project}_{ep.name}_en.mp4")
+    os.makedirs(ep.videos, exist_ok=True)
     lst = ep.f("concat_list.txt")
     with open(lst, "w", encoding="utf-8") as fh:
         for r in rows:

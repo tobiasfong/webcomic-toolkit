@@ -15,6 +15,12 @@ and ARCHITECTURE.md §8b.1 flags "don't repeat that" explicitly.
 
     shots.json                  the manifest, one entry per take
 
+A project can sort its folder instead (an episode series does). Its takes/
+folder is the switch: when output/<project>/takes/ exists, every take goes in
+it, and a FINAL whose name starts with an episode (ep05_p10) is published in
+that episode's folder, output/<project>/ep05/, made if it is new. Projects
+without takes/ keep the flat layout above.
+
 Nothing here touches ComfyUI or the GPU — pure bookkeeping, safe to call when
 ComfyUI is down.
 """
@@ -68,8 +74,26 @@ def new_shot_id(name: str, seed: int) -> str:
     return f"{slugify(name)}_s{seed}_{time.strftime('%Y%m%d_%H%M%S')}"
 
 
+def project_dir(project: str) -> str:
+    return os.path.join(OUTPUT_ROOT, slugify(project, "default"))
+
+
 def shot_dir(project: str, shot_id: str) -> str:
-    return os.path.join(OUTPUT_ROOT, slugify(project, "default"), shot_id)
+    """A take's folder: in the project's takes/ when it has one, else at its top."""
+    base = project_dir(project)
+    takes = os.path.join(base, "takes")
+    return os.path.join(takes if os.path.isdir(takes) else base, shot_id)
+
+
+def final_dir(project: str, name: str) -> str:
+    """Where a FINAL is published: in a sorted project (one with takes/), its episode's folder (ep05_p10 -> ep05/,
+    made if new); otherwise the project's top. Added 2026-12-03 for an episode series whose author could no longer
+    find the finished videos among the takes."""
+    base = project_dir(project)
+    m = re.match(r"(ep\d+)_", name)
+    if m and os.path.isdir(os.path.join(base, "takes")):
+        return os.path.join(base, m.group(1))
+    return base
 
 
 def record(project: str, shot_id: str, name: str, recipe: dict,
@@ -138,7 +162,8 @@ def approve(shot_id: str, slug: str | None = None) -> dict:
     Shot ids carry a timestamp so auditioning cannot overwrite a good take — but
     that makes them useless as a handle for the assembler, which should not have
     to know that `rooftop_s412_20260101_004333` is "the rooftop shot".
-    Copies the approved take to `FINAL_<slug>.webp` at the project root.
+    Copies the approved take to `FINAL_<slug>.webp` in final_dir() (the project
+    root, or its episode folder).
 
     The `FINAL_` prefix is the ecosystem convention: attempts under output/ may
     be bulk-deleted freely, an approved FINAL_ never is. Naming it this way makes
@@ -154,7 +179,7 @@ def approve(shot_id: str, slug: str | None = None) -> dict:
         raise ValueError(f"No such shot: {shot_id}")
 
     slug = slugify(slug or entry["name"], "final")
-    dest_dir = os.path.join(OUTPUT_ROOT, slugify(entry["project"], "default"))
+    dest_dir = final_dir(entry["project"], slug)
     os.makedirs(dest_dir, exist_ok=True)
 
     published: dict[str, str] = {}

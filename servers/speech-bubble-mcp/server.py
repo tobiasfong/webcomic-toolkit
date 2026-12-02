@@ -281,7 +281,7 @@ def letter_video(project: str, source: str, bubbles: list[dict] | None = None,
     times, total, held = vd.schedule(bubbles, [p.body.text for p in placed], lang,
                                      base_len, fade=fade, hold=hold_v,
                                      wait_for_motion=wait_for_motion)
-    out = os.path.join(store.video_out(project), f"{name}_{lang}.mp4")
+    out = os.path.join(store.video_out(project, name), f"{name}_{lang}.mp4")
     work = os.path.splitext(out)[0] + "_bubbles"
     os.makedirs(work, exist_ok=True)
     sprites = []

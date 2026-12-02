@@ -12,6 +12,9 @@ OUTPUTS follow the toolkit's rule of one folder per kind of file, so the author
 finds them where he finds everything else:
   images -> servers/character-panel-mcp/output/<project>/lettered/
   videos -> servers/anime-production-mcp/output/<project>/lettered/
+           (or <project>/<episode>/lettered/ for a shot named <episode>_..., when
+           the project is sorted -- it has a takes/ folder -- as an episode
+           series is: see the anime-production server's shots.py)
 A server cloned on its own, without those siblings, writes to its own
 output/ instead. Installed as a package (pip, uvx), its folder is inside the
 Python environment, which an upgrade replaces, so state and output go to
@@ -59,8 +62,19 @@ def image_out(project: str) -> str:
     return d
 
 
-def video_out(project: str) -> str:
-    d = os.path.join(video_root(), safe(project), "lettered")
+def episode_home(project: str, name: str = "") -> str:
+    """A project's video folder, or, in a sorted project (one with takes/), the episode's folder when `name` starts
+    with an episode (ep05_p10 -> ep05/). The anime-production server publishes FINALs by the same rule
+    (shots.final_dir)."""
+    base = os.path.join(video_root(), safe(project))
+    m = re.match(r"(ep\d+)_", name or "")
+    if m and os.path.isdir(os.path.join(base, "takes")):
+        return os.path.join(base, m.group(1))
+    return base
+
+
+def video_out(project: str, name: str = "") -> str:
+    d = os.path.join(episode_home(project, name), "lettered")
     os.makedirs(d, exist_ok=True)
     return d
 

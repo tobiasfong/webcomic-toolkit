@@ -18,7 +18,7 @@ ComfyUI queue, so every fix waited behind other shots, and stopping a script who
 away (ComfyUI finished it; nothing recorded it). Here every request joins one line, `front` jumps it ahead, and
 taking pictures out of the line never touches the take being rendered.
 
-Shots are named "<episode>_p<NN>", their FINALs "FINAL_<episode>_p<NN>.webp" in the project's output folder.
+Shots are named "<episode>_p<NN>", their FINALs "FINAL_<episode>_p<NN>.webp" in the episode's folder (shots.final_dir).
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ class Episode:
 
     def final(self, no: int) -> str:
         import shots as sh
-        return os.path.join(sh.OUTPUT_ROOT, sh.slugify(self.project, "default"), f"FINAL_{self.shot(no)}.webp")
+        return os.path.join(sh.final_dir(self.project, self.shot(no)), f"FINAL_{self.shot(no)}.webp")
 
     def motions(self) -> dict:
         return _read(self.f("motions.json"), {})
@@ -321,7 +321,7 @@ def status(episode_path: str) -> dict:
 def approve_take(episode_path: str, no: int, shot_id: str | None = None) -> dict:
     """Publish a take as the picture's FINAL, then apply that picture's entry in shot_edits.json, if any:
         {"final_from": "<file>"}       a finished version built outside the take (a two-clip join, an overlay)
-                                       is copied over the FINAL -- relative paths are from the project output folder
+                                       is copied over the FINAL -- relative paths are from the FINAL's folder
         {"keep_12fps": [a, b]}         keep only frames a..b of the 12 fps grid
         {"drop_12fps": [a, b]}         cut frames a..b (a stall, a glitch)
     The default take is the picture's newest successful one. An edit is applied once per take."""

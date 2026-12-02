@@ -24,6 +24,14 @@ the GPU idle for nine minutes. It is now started outside the job, as the
 character server's review page already is, falling back to the plain launch
 where the job forbids that.
 
+**A project can sort its output folder.** Its `takes/` folder is the switch:
+when `output/<project>/takes/` exists, every take goes in it, and a FINAL whose
+name starts with an episode (`ep05_p10`) is published in that episode's folder,
+`output/<project>/ep05/`, made if new (`shots.shot_dir`, `shots.final_dir`;
+`approve_episode_take` follows). An episode series had grown to hundreds of
+folders, and its author could no longer find the finished videos among the
+takes. Projects without `takes/` keep the flat layout.
+
 ## 3.6.0 — 2026-11-29
 
 ### Packaging
