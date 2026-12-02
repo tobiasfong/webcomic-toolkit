@@ -360,7 +360,7 @@ def join(ep: Episode, rows) -> dict:
         for r in rows:
             fh.write("file '" + r["file"].replace("\\", "/").replace("'", "'\\''") + "'\n")
     subprocess.run([ff, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy",
-                    "-movflags", "+faststart", out], check=True)
+                    "-movflags", "+faststart", out], check=True, stdin=subprocess.DEVNULL)
     t, timeline = 0.0, []
     for r in rows:
         d = video.probe(r["file"])["duration"]

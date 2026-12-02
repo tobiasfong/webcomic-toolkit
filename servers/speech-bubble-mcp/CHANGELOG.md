@@ -18,6 +18,15 @@
   offset from it, empty, with its own tail to the second speaker. It is one
   sprite, so the layout page drags it as one balloon.
 
+### Fixed
+
+- **Lettering hung on its first shot when run as a tool.** Every ffmpeg the
+  server started without its own input inherited the server's stdin, which is
+  the MCP message pipe; the frame decoder sat waiting on it and the server
+  waited on the decoder, both idle, with no file ever written. Every ffmpeg and
+  ffprobe call now gets `stdin=DEVNULL`, and ffmpeg also gets `-nostdin`. After
+  the fix a whole 48-shot episode lettered and joined in about a minute.
+
 ### Changed
 
 - **The layout page's `/state` reports the file it is serving** (`path`), as

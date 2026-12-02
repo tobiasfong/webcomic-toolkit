@@ -71,7 +71,8 @@ def probe(path: str, ffmpeg: str | None = None) -> dict:
     fp = _ffprobe(ffmpeg)
     if fp:
         r = subprocess.run([fp, "-v", "error", "-show_streams", "-show_format",
-                            "-of", "json", path], capture_output=True, text=True)
+                            "-of", "json", path], capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL)
         if r.returncode == 0:
             d = json.loads(r.stdout)
             vs = next(s for s in d["streams"] if s["codec_type"] == "video")
@@ -82,7 +83,8 @@ def probe(path: str, ffmpeg: str | None = None) -> dict:
                     "duration": dur, "fps": round(fps, 3),
                     "audio": any(s["codec_type"] == "audio" for s in d["streams"])}
     # No ffprobe: read what `ffmpeg -i` prints.
-    r = subprocess.run([ffmpeg, "-hide_banner", "-i", path], capture_output=True, text=True)
+    r = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-i", path], capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL)
     err = r.stderr
     m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", err)
     dur = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
@@ -98,9 +100,11 @@ def decode(path: str, info: dict, ffmpeg: str | None = None):
     ffmpeg = ffmpeg or find_ffmpeg()
     W, H = info["width"], info["height"]
     n = W * H * 3
-    proc = subprocess.Popen([ffmpeg, "-v", "error", "-i", path, "-f", "image2pipe",
+    # stdin=DEVNULL and -nostdin: inside an MCP server, stdin is the server's own message pipe; an ffmpeg that
+    # inherits it waits on it, and the decode hung with both processes idle (episode 5's lettering, 2026-12-02)
+    proc = subprocess.Popen([ffmpeg, "-nostdin", "-v", "error", "-i", path, "-f", "image2pipe",
                              "-c:v", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
         while True:
             buf = proc.stdout.read(n)
