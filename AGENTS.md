@@ -27,10 +27,11 @@ files — both Q6_K GGUFs, the ControlNet, T5 and CLIP-L, the LoRAs and the VAE,
 
 - **A separate ComfyUI**, v0.41, at `C:/AI/ComfyUI_flux3`, port **8189**,
   started on first use by `klein_workflow.ensure_running()`. The main ComfyUI
-  (v0.25.1, port 8188) is deliberately NOT upgraded: it runs LTX, the music
-  model and the matting model through add-ons never tested on v0.41, and
-  upgrading it would risk all three to gain nothing Klein needs. Matting still
-  runs there, so both are up during character work.
+  (v0.25.1, port 8188) is deliberately NOT upgraded: it runs the music model
+  and the matting model through add-ons never tested on v0.41, and upgrading it
+  would risk both to gain nothing Klein needs. Matting still runs there, so
+  both are up during character work. LTX-2.5 runs on THIS one (8189), next to
+  Klein; see the video chapter.
 - **Files**, from BFL's own `flux-3-image-klein-comfy` repo:
   `flux3_image_klein_sd_int8_convrot` (the `_sd_` files are the step-distilled
   model), `qwen3vl_4b_int8_convrot`, `flux2-vae`. **INT8, not FP8**: an Ampere
@@ -306,7 +307,8 @@ INT8 for the card's tensor cores, not for size — see its section above.
 
 ⚠ **VRAM IS NOT THE CONSTRAINT ON THIS CARD, and assuming it is has cost real
 work three times now.** ComfyUI offloads to system RAM and streams weights: this
-6 GB card runs a **14.2 GB** LTX model daily. Online guidance that Q6 "needs
+6 GB card ran a **14.2 GB** LTX-2.3 model daily, and runs LTX-2.5's 21.5 GB
+transformer now. Online guidance that Q6 "needs
 12 GB VRAM" describes holding weights resident, which is not what happens here.
 The three occasions, for pattern recognition:
 
@@ -320,7 +322,11 @@ The three occasions, for pattern recognition:
 **Before concluding a model "can't do" something, check its bit depth and check
 whether the limit you are respecting was ever measured.**
 
-### LTX-2.3 stays at Q4_K_M — a decision, not an oversight
+### LTX-2.3 stayed at Q4_K_M — HISTORY, the model is gone
+
+⚠ **LTX-2.3 was uninstalled 2026-10-22**; LTX-2.5 replaced it (see the video
+chapter). This decision is kept for its reasoning about when more bits help,
+which is the general rule above. It describes no file in use.
 
 Deliberately deferred 2026-08-10. Do not "upgrade" it without working through
 the order below first.
@@ -1410,7 +1416,46 @@ and describe only what the state does not imply.
   ("lit from the upper left") — mismatched lighting is the one thing manual
   compositing cannot fix cheaply.
 
-## Video: LTX-2.3 image-to-video (local, 6 GB card)
+## Video: LTX-2.5 image-to-video (local, 6 GB card)
+
+**LTX-2.5 is the only LTX since 2026-10-22.** Added 2026-10-20; on an
+eight-scene teaser of hand-drawn panels the author judged it "much better" than
+2.3 (a real punch toward the viewer, a waltz turn, a prayer pose, two people
+talking) and had 2.3 uninstalled. The current rules live in the anime-production
+server: the docstring and the `LTX25` block of
+`servers/anime-production-mcp/ltx_workflow.py`. Read those before animating. In
+short:
+
+- **Where it runs:** the Klein ComfyUI (v0.41, port 8189), not the main one; 2.5
+  needs ComfyUI >= 0.32. Lightricks' own INT8 files from the gated
+  `Lightricks/LTX-2.5` repo, natively, with no custom nodes. `animate_shot` and
+  `animate_episode` queue it there; port 8188 does not need to be up.
+- **RAM, not VRAM:** transformer 21.5 GB + text encoder 15.4 GB against 32 GB
+  of system RAM. ComfyUI drops the encoder after reading the prompt.
+- **Settings are 2.5's own: 24 fps, 49 frames (2 s) or 97 (4 s).** Frame count
+  FLIPPED between versions: 2.3 was clean only at 17 frames, while 2.5 at 17
+  sits still to frame 8, lurches at 9 and tears faces.
+- **Size from `pick_size()`**, which matches the art's own aspect. Never a fixed
+  default.
+- **The prompt enhancer is OFF**, as Klein's upsampler is: every prompting rule
+  assumes the model sees the prompt that was written. Camera first, then the
+  motion, then what stays still, 4-8 sentences, phrased positively; the first
+  motion named gets the motion budget.
+- **An unusually LOW motion score means it REFUSED**, not that it is subtle.
+- **Damage lands in the last few frames at this resolution**, where a cut costs
+  nothing. Find the bad window; do not blind-truncate.
+- Audio is generated jointly but never decoded; the soundtrack comes from the
+  music server.
+
+### LTX-2.3 findings — HISTORY, measured on a model that is gone
+
+⚠ **Everything from here to the music chapter was measured on LTX-2.3**
+(GGUF Q4_K_M, Gemma 3, `distilled`/`dev`, 48 fps, `strength` 0.8-0.9,
+17-25 frames). Those SETTINGS do not apply to 2.5 and nothing in the server
+reads them. Lessons about PICTURES (ask for a middle-sized motion, never
+rotation, animate the environment, resolution protects fine linework, judge by
+eye) were kept by the server as likely still true; re-test one before relying
+on it.
 
 Verified working 2026-08-04 — 25 frames @ 832x576 in **161 s** on the RTX 3060
 Laptop (6.4 GB VRAM), distilled-1.1, 8 steps. No OOM, no special flags. Driver:
