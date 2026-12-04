@@ -234,7 +234,7 @@ def padded(ep_dir: str, project: str, cid: str, top: float | None = None) -> str
 def describe(ep: dict, f: dict, cid: str) -> str:
     """A character's description for this frame: the frame's own `desc` if it has one, else the bible's, with the
     scene's or frame's costume swapped in after the first ';'."""
-    own = f.get("desc", {}).get(cid)
+    own = (f.get("desc") or {}).get(cid)   # set_frame(desc=None) clears overrides by storing None
     if own:
         return own.rstrip(". ")
     scene = ep.get("scenes", {}).get(f.get("scene") or "", {})
