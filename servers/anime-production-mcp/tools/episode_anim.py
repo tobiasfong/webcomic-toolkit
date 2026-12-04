@@ -5,11 +5,15 @@ An "episode" is the character-panel server's episode file (episode.json) and the
 module reads or writes about the episode lives in that folder, so a new episode needs no new code:
 
     episode.json            the pictures; a frame may carry "start_frame" / "end_frame" (paths relative to the folder)
-    motions.json            {"<no>": "<LTX motion prompt>", ...}
+                            and "anim_length": 97 for a 4 s take (default 49, 2 s),
+                            and "clips": {"b": {"start_frame", "end_frame"}} for a picture that is two clips joined
+                            at approval (the second clip's shot is "<episode>_p<NN>b", its prompt motions["<no>b"])
+    motions.json            {"<no>": "<LTX motion prompt>", "<no>b": "<second clip's prompt>", ...}
     motions_checked.json    {"<no>": "<hash of the prompt it was checked as>"} -- a prompt must be checked against
                             its still before it renders (an edited prompt must be checked again)
-    animation_log.jsonl     one line per take: {"no", "ok", "seconds", "takes": [{"shot_id", "seed", "view", ...}]}
-    anim_queue.json         the runner's line: [{"no", "seeds"}, ...]
+    animation_log.jsonl     one line per take: {"no", "ok", "seconds", "takes": [{"shot_id", "seed", "view", ...}]};
+                            a second clip's line has "no": "<no>b" (a string, so the picture's own takes stay apart)
+    anim_queue.json         the runner's line: [{"no", "seeds"}, ...], {"no", "clip", "seeds"} for a second clip
     anim_runner.json        the runner's heartbeat and the take it is rendering now
     shot_edits.json         per-picture edits applied when a take is approved (see approve_take)
 
@@ -162,9 +166,14 @@ def mark_checked(episode_path: str, nos: list[int]) -> list[int]:
     return nos
 
 
-def unchecked(ep: Episode, nos: list[int]) -> list[int]:
+def unchecked(ep: Episode, nos: list) -> list:
+    """`nos` may hold a second clip's key ("69b") as well as picture numbers."""
     m, done = ep.motions(), ep.checked()
     return [no for no in nos if str(no) not in m or done.get(str(no)) != prompt_hash(m[str(no)])]
+
+
+def _label(e: dict) -> int | str:
+    return f"{e['no']}{e['clip']}" if e.get("clip") else e["no"]
 
 
 # --------------------------------------------------------------------------- the line
@@ -177,11 +186,18 @@ def runner_state(ep: Episode) -> dict | None:
 
 
 def queue(episode_path: str, nos: list[int], seeds: list[int] | None = None, front: bool = False,
-          force: bool = False) -> dict:
+          force: bool = False, clip: str | None = None, after: int | None = None) -> dict:
     """Put pictures in the episode's one line and make sure its runner is going. A picture already in the line has
-    its seeds replaced and keeps its place unless `front`. Refuses pictures whose current prompt is unchecked."""
+    its seeds replaced and keeps its place unless `front`. Refuses pictures whose current prompt is unchecked.
+    `clip` ("b") queues each picture's second clip (its "clips" entry in episode.json) instead of the picture.
+    `after` puts the new entries right behind that picture's entry in the line (or at the end if it is not there)."""
     ep = Episode(episode_path)
-    bad = unchecked(ep, nos)
+    if clip:
+        missing = [no for no in nos if clip not in (ep.frames[no].get("clips") or {})]
+        if missing:
+            raise ValueError(f"no clip {clip!r} in episode.json for pictures {missing}")
+    keys = [f"{no}{clip}" if clip else no for no in nos]
+    bad = unchecked(ep, keys)
     if bad and not force:
         return {"queued": [], "refused_unchecked": bad,
                 "next": "check_motion_prompts on them, look at each still, then mark_motion_prompts_checked"}
@@ -189,21 +205,27 @@ def queue(episode_path: str, nos: list[int], seeds: list[int] | None = None, fro
     qp = ep.f("anim_queue.json")
     with _Lock(qp):
         q = _read(qp, [])
-        q = [e for e in q if e["no"] not in nos] if front else q
-        have = {e["no"]: e for e in q}
+        q = [e for e in q if _label(e) not in keys] if front else q
+        have = {_label(e): e for e in q}
         new = []
-        for no in nos:
-            if no in have:
-                have[no]["seeds"] = seeds
+        for no, key in zip(nos, keys):
+            if key in have:
+                have[key]["seeds"] = seeds
             else:
-                new.append({"no": no, "seeds": seeds})
-        q = new + q if front else q + new
+                new.append({"no": no, "clip": clip, "seeds": seeds} if clip else {"no": no, "seeds": seeds})
+        if front:
+            q = new + q
+        elif after is not None:
+            at = next((i + 1 for i, e in enumerate(q) if _label(e) == after), len(q))
+            q = q[:at] + new + q[at:]
+        else:
+            q = q + new
         _write(qp, q)
     started = False
     if runner_state(ep) is None:
         _spawn(ep)
         started = True
-    return {"queued": nos, "line": [e["no"] for e in q], "runner_started": started}
+    return {"queued": keys, "line": [_label(e) for e in q], "runner_started": started}
 
 
 def unqueue(episode_path: str, nos: list[int]) -> dict:
@@ -212,10 +234,10 @@ def unqueue(episode_path: str, nos: list[int]) -> dict:
     qp = ep.f("anim_queue.json")
     with _Lock(qp):
         q = _read(qp, [])
-        kept = [e for e in q if e["no"] not in nos]
+        kept = [e for e in q if e["no"] not in nos]      # a picture's second clip leaves with it
         _write(qp, kept)
     cur = (runner_state(ep) or {}).get("current")
-    return {"removed": sorted(set(nos) & {e["no"] for e in q}), "line": [e["no"] for e in kept],
+    return {"removed": sorted(set(nos) & {e["no"] for e in q}), "line": [_label(e) for e in kept],
             "rendering_now": cur, "note": "a picture rendering now finishes and is recorded" if cur else ""}
 
 
@@ -262,23 +284,30 @@ def run(episode_path: str):
                 job = q.pop(0)
                 _write(qp, q)
             ep = Episode(episode_path)              # re-read: start/end frames and prompts may have changed
-            no = job["no"]
-            state["current"] = {"no": no, "seeds": job["seeds"], "since": time.time()}
+            no, clip = job["no"], job.get("clip")
+            key = _label(job)                       # 69, or "69b" for its second clip
+            state["current"] = {"no": key, "seeds": job["seeds"], "since": time.time()}
             f = ep.frames[no]
-            prompt = ep.motions().get(str(no))
+            prompt = ep.motions().get(str(key))
             t0 = time.time()
             try:
-                if not prompt or unchecked(ep, [no]):
+                if not prompt or unchecked(ep, [key]):
                     raise ValueError("prompt missing or not checked against its still")
-                start = os.path.join(ep.dir, f["start_frame"]) if f.get("start_frame") else \
+                src = (f.get("clips") or {}).get(clip, {}) if clip else f
+                if clip and not src.get("start_frame"):
+                    raise ValueError(f"clip {clip!r} of picture {no} has no start_frame in episode.json")
+                start = os.path.join(ep.dir, src["start_frame"]) if src.get("start_frame") else \
                     os.path.join(ep.dir, "approved", f"p{no:02d}.png")
-                end = os.path.join(ep.dir, f["end_frame"]) if f.get("end_frame") else None
-                r = server.animate_shot(ep.project, ep.shot(no), start, prompt, seeds=job["seeds"], length=49,
-                                        last_frame_path=end)
-                rec = {"no": no, "ok": True, "seconds": round(time.time() - t0), "size": r["size"],
+                end = os.path.join(ep.dir, src["end_frame"]) if src.get("end_frame") else None
+                length = int(src.get("anim_length") or 49)    # 49 (2 s) or 97 (4 s) at LTX-2.5's 24 fps
+                if length not in (49, 97):
+                    raise ValueError(f"anim_length {length}: LTX-2.5 is clean at 49 or 97 frames")
+                r = server.animate_shot(ep.project, ep.shot(no) + (clip or ""), start, prompt, seeds=job["seeds"],
+                                        length=length, last_frame_path=end)
+                rec = {"no": key, "ok": True, "seconds": round(time.time() - t0), "size": r["size"],
                        "takes": [{k: t[k] for k in ("shot_id", "seed", "view", "maxdev")} for t in r["takes"]]}
             except Exception as e:      # keep going; the failure is in the log
-                rec = {"no": no, "ok": False, "seconds": round(time.time() - t0), "error": f"{type(e).__name__}: {e}"}
+                rec = {"no": key, "ok": False, "seconds": round(time.time() - t0), "error": f"{type(e).__name__}: {e}"}
             with open(ep.f("animation_log.jsonl"), "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
             print(json.dumps(rec, ensure_ascii=False)[:300], flush=True)
@@ -301,7 +330,7 @@ def status(episode_path: str) -> dict:
             takes.setdefault(r["no"], []).extend(t["shot_id"] for t in r["takes"])
         else:
             fails[r["no"]] = r.get("error", "")
-    line = [e["no"] for e in _read(ep.f("anim_queue.json"), [])]
+    line = [_label(e) for e in _read(ep.f("anim_queue.json"), [])]
     run_s = runner_state(ep)
     rows = []
     for no in sorted(ep.frames):
@@ -315,7 +344,12 @@ def status(episode_path: str) -> dict:
             "no_take_yet": [r["no"] for r in rows if not r["takes"]],
             "waiting_review": [r["no"] for r in rows if r["takes"] and not r["approved"]],
             "line": line, "rendering_now": (run_s or {}).get("current"), "runner_alive": run_s is not None,
-            "pictures": rows}
+            "pictures": rows,
+            # second clips ("69b"): their takes, joined to the picture's own take at approval (shot_edits final_from)
+            "clips": {k: {"takes": len(takes.get(k, [])), "newest_take": (takes.get(k) or [None])[-1],
+                          "queued": k in line, "last_error": fails.get(k) if k not in takes else None}
+                      for k in sorted({str(r["no"]) for r in ep.log() if isinstance(r["no"], str)} |
+                                      {str(x) for x in line if isinstance(x, str)})}}
 
 
 def approve_take(episode_path: str, no: int, shot_id: str | None = None) -> dict:

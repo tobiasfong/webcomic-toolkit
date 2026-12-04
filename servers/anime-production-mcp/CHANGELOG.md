@@ -24,6 +24,18 @@ the GPU idle for nine minutes. It is now started outside the job, as the
 character server's review page already is, falling back to the plain launch
 where the job forbids that.
 
+**A picture can be two clips, and a take can be 4 s.** An episode frame's
+`"clips": {"b": {"start_frame", "end_frame"}}` describes a second clip, rendered
+as its own shot (`<episode>_p<NN>b`) from its own prompt (`motions["<NN>b"]`)
+and joined to the picture's take at approval through `shot_edits.json`.
+`queue(..., clip="b")` puts it in the line, its takes log under `"<NN>b"`, and
+status reports them apart from the picture's own. This is how a shot is
+extended: two 2 s takes chained, the second starting from the first one's last
+frame, because a single 97-frame take ran 18 to 42 minutes on the 6 GB card
+while 2 s takes ran about 4. `"anim_length": 97` still gives a single 4 s take
+where one is wanted; any other length is refused. `queue(..., after=N)` places
+new entries right behind picture N instead of at the end of the line.
+
 **A project can sort its output folder.** Its `takes/` folder is the switch:
 when `output/<project>/takes/` exists, every take goes in it, and a FINAL whose
 name starts with an episode (`ep05_p10`) is published in that episode's folder,
