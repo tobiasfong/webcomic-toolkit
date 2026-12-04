@@ -15,8 +15,8 @@ ComfyUI's port never connects ACE 1.5's repaint inputs.
 Scope guard (§7a): generation and beat analysis ONLY. Mixing, mastering and stem
 separation are a different product — if those appear, stop and split.
 
-Exposes: generate_track, generate_variations, extend_track, list_tracks,
-get_track, extract_beats, check_status.
+Exposes: generate_track, generate_variations, extend_track, restyle_track,
+list_tracks, get_track, extract_beats, check_status.
 
 Usage discipline, taught here because the §8a lesson says the server must teach
 it rather than let it be discovered the hard way:
@@ -141,11 +141,83 @@ def generate_variations(track_id: str, n: int = 3, seed_step: int = 1000) -> lis
 
     base = dict(rec["recipe"])
     base_seed = int(base.get("seed", 0))
+    # A restyle's recipe carries its source; rebuilding it as a text graph would drop the source silently
+    # and return unrelated music under the same title.
+    run = _restyle if base.get("mode") == "restyle" else _generate
     out = []
     for i in range(1, n + 1):
         params = dict(base, seed=base_seed + i * seed_step)
-        out.append(_generate(rec["project"], rec["title"], params))
+        out.append(run(rec["project"], rec["title"], params))
     return out
+
+
+_RESTYLE_ONLY = ("mode", "source_audio_path", "generate_audio_codes")
+
+
+def _restyle(project: str, title: str, params: dict) -> dict:
+    src = params["source_audio_path"]
+    if not os.path.isfile(src):
+        raise FileNotFoundError(f"restyle source not found: {src}")
+    comfy.ensure_comfy_running()
+    track_id = tk.new_track_id(project, title)
+    build = {k: v for k, v in params.items() if k not in _RESTYLE_ONLY}
+    graph = aw.build_restyle_graph(source_audio=comfy.upload_audio(src),
+                                   filename_prefix=f"audio/{track_id}", **build)
+    outs = comfy.submit_and_wait(graph)
+    files = _fetch_outputs(outs, project, track_id)
+    return tk.record(project, track_id, title, aw.recipe(**params), files)
+
+
+@mcp.tool()
+def restyle_track(
+    project: str,
+    title: str,
+    source_audio_path: str,
+    tags: str,
+    denoise: float = 0.45,
+    seconds: float | None = None,
+    bpm: int = 120,
+    keyscale: str = "C major",
+    timesignature: str = "4",
+    seed: int = 0,
+    lyrics: str = "",
+    language: str = "en",
+) -> dict:
+    """Re-orchestrate a recording: keep its notes and rhythm, change its sound. Audio-to-audio.
+
+    The way to get a cue that must sound LIKE a known piece. A text prompt cannot do it: the model has
+    never heard the tune, so every take comes back a new piece. Write a rough sketch instead (piano is
+    fine) in the reference's rhythm and meter with your OWN pitches, then restyle it here; the tags dress
+    the sketch, the sketch carries the shape.
+
+    denoise: how far the result may move from the source. 0.45 kept a sketch's rhythm (envelope
+      correlation 0.79); 0.65 lost it (0.12). Lower keeps more notes and more of the source's timbre.
+    seconds: defaults to the source's own length, which it must equal (the encoder conditions on it;
+      the latent's length comes from the file). Trim the source first rather than asking for a
+      different length.
+    For "deeper, lower": move the SKETCH's melody down an octave and keep the seed and denoise; the
+      tags alone will not shift the register.
+
+    Saved to the library like any take, with the source path and denoise in its recipe, so
+    generate_variations sweeps seeds on it. 1.5 only; the audio-code LLM is off.
+    """
+    import soundfile as sf
+    if not os.path.isfile(source_audio_path):
+        raise FileNotFoundError(f"source_audio_path not found: {source_audio_path}")
+    src_len = round(sf.info(source_audio_path).duration, 2)
+    if seconds is None:
+        seconds = src_len
+    elif abs(float(seconds) - src_len) > 0.05:
+        raise ValueError(
+            f"seconds ({seconds}) must equal the source's length ({src_len} s): the encoder would condition "
+            f"on one length while the latent has the other. Trim the source (tools/trim_audio.py) instead.")
+    params = dict(
+        mode="restyle", source_audio_path=os.path.abspath(source_audio_path), denoise=float(denoise),
+        tags=tags, lyrics=lyrics, duration=float(seconds), seed=int(seed), variant="1.5",
+        bpm=bpm, language=language, keyscale=keyscale, timesignature=str(timesignature),
+        generate_audio_codes=False,
+    )
+    return _restyle(project, title, params)
 
 
 def _splice_original(src_path: str, files: dict, keep: float, xfade: float = 0.25) -> bool:

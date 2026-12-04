@@ -312,6 +312,42 @@ def build_extend_graph(
     }
 
 
+def build_restyle_graph(*, source_audio: str, denoise: float = 0.45, **kwargs) -> dict:
+    """The 1.5 graph for a RESTYLE: re-orchestrate a source recording, keeping its notes and rhythm.
+
+    Audio-to-audio, the way an image model restyles a picture it is given: the source, VAE-encoded, is the
+    sampler's starting latent, and `denoise` < 1 decides how much of it survives. Low keeps the source's notes
+    (and some of its timbre); high lets the tags take over and the notes go with it. Measured on a piano
+    sketch re-orchestrated as strings and brass: envelope correlation with the sketch 0.79 at 0.45, 0.12 at
+    0.65, where the rhythm was gone.
+
+    This is how to reach a cue that must sound LIKE a known piece. A text prompt cannot: the model has never
+    heard the tune, so every take is a new piece. A sketch in the reference's rhythm and meter, with your own
+    pitches, carries the shape in, and the tags only dress it.
+
+    `source_audio` is the ComfyUI-side name of an uploaded file (comfy.upload_audio). Every other argument is
+    build_graph's, and `duration` must equal the source's length: the encoder conditions on `duration` while
+    the latent's length now comes from the source, and nothing in ComfyUI checks that they agree (the same
+    coupling this module guards for a text graph; the server derives it from the file). The audio-code LLM is
+    always off: the source, not LLM hints, carries the music.
+    """
+    if not 0.0 < float(denoise) < 1.0:
+        raise WorkflowError(f"denoise must be between 0 and 1 exclusive, got {denoise} "
+                            f"(1.0 discards the source: that is generate_track)")
+    if str(kwargs.get("variant", "1.5")) != "1.5":
+        raise WorkflowError("restyle is a 1.5 graph; ACE 1.0 is not wired for it")
+    if kwargs.get("reference_audio") is not None:
+        raise WorkflowError("restyle takes a source, not a timbre reference; pass one or the other")
+    kwargs["generate_audio_codes"] = False
+    g = build_graph(**kwargs)
+    del g["6"]                        # the empty latent: the source supplies the latent instead
+    g["20"] = {"class_type": "LoadAudio", "inputs": {"audio": source_audio}}
+    g["21"] = {"class_type": "VAEEncodeAudio", "inputs": {"audio": ["20", 0], "vae": ["3", 0]}}
+    g["7"]["inputs"]["latent_image"] = ["21", 0]
+    g["7"]["inputs"]["denoise"] = float(denoise)
+    return g
+
+
 def recipe(**kwargs) -> dict:
     """The reproducible record of one generation, stored beside the audio.
 

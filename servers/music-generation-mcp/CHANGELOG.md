@@ -1,5 +1,27 @@
 # Changelog — music-generation-mcp
 
+## Unreleased
+
+### `restyle_track`: re-orchestrate a recording, keeping its notes and rhythm
+
+Audio-to-audio. The source, VAE-encoded, becomes the sampler's starting latent and `denoise` < 1 decides
+how much of it survives; the audio-code LLM is off. Built for cues that must sound like a known piece, which
+text prompts cannot reach: five text takes each came back as a new piece, while a rough piano sketch in the
+reference's rhythm, restyled at denoise 0.45, worked first time. At 0.65 the rhythm was gone (envelope
+correlation with the sketch 0.12, against 0.79 at 0.45).
+
+- `ace_workflow.build_restyle_graph()` wraps `build_graph()`, so every existing check still applies, and
+  swaps the empty latent for `LoadAudio` -> `VAEEncodeAudio`. It refuses denoise outside (0, 1), the 1.0
+  variant, and a timbre reference alongside the source.
+- `seconds` defaults to the source's own length and refuses a mismatch: the encoder conditions on it while
+  the latent's length now comes from the file, the same coupling `build_graph` guards for a text graph.
+- The recipe stores the source path and denoise, and `generate_variations` re-runs a restyle as a restyle.
+  Before this it would have rebuilt the recipe as a plain text graph and dropped the source silently.
+
+Live check 2026-12-05: the tool rerun on the prototype's sketch, seed and settings matched the prototype's
+take at waveform correlation 1.0000 (largest sample difference 0.0064), 35.000 s each, in 42 s with
+ComfyUI auto-started.
+
 ## v0.4.0 — 2026-10-25
 
 ### Packaging

@@ -131,6 +131,7 @@ Register with your harness (stdio):
 | `generate_track` | One track. Blocking, minutes on a 6 GB card. |
 | `generate_variations` | Re-run a track's recipe under new seeds — the audition loop. |
 | `extend_track` | A longer version of an existing track: keep its opening, ACE-Step writes on from there (needs the add-on below). |
+| `restyle_track` | Re-orchestrate a recording, keeping its notes and rhythm (audio-to-audio). The way to a cue that must sound like a known piece: sketch it in the reference's rhythm, then restyle the sketch. |
 | `list_tracks` | Terse listing (id, title, duration, mp3 path). |
 | `get_track` | One track's full recipe and file paths. |
 | `approve_track` | Lock a take as canon and publish it as `FINAL_<slug>.*`. |

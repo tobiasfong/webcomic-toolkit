@@ -64,6 +64,37 @@ def main() -> int:
                 gr["11"]["class_type"] == "VAEEncodeAudio"
                 and gr["11"]["inputs"]["audio"] == ["10", 0])
 
+    # --- restyle (audio-to-audio) --------------------------------------------
+    gs = aw.build_restyle_graph(source_audio="sketch.wav", denoise=0.45, tags="orchestral",
+                                duration=35.0, bpm=150, keyscale="A minor", seed=1)
+    ok &= check("restyle: the latent comes from VAEEncodeAudio",
+                gs["7"]["inputs"]["latent_image"] == ["21", 0]
+                and gs["21"]["class_type"] == "VAEEncodeAudio")
+    ok &= check("restyle: VAEEncodeAudio reads the loaded source",
+                gs["21"]["inputs"]["audio"] == ["20", 0]
+                and gs["20"]["class_type"] == "LoadAudio"
+                and gs["20"]["inputs"]["audio"] == "sketch.wav")
+    ok &= check("restyle: KSampler denoise equals the argument",
+                gs["7"]["inputs"]["denoise"] == 0.45)
+    ok &= check("restyle: audio codes are off",
+                gs["4"]["inputs"]["generate_audio_codes"] is False
+                and gs["5"]["inputs"]["generate_audio_codes"] is False)
+    ok &= check("restyle: audio codes stay off even if asked for",
+                aw.build_restyle_graph(source_audio="s.wav", tags="x", duration=30.0,
+                                       generate_audio_codes=True)["4"]["inputs"]
+                ["generate_audio_codes"] is False)
+    ok &= check("restyle: the empty latent is gone, so nothing else feeds the sampler",
+                "6" not in gs)
+    for bad, kw in (("denoise 1.0 (that is a fresh generation)", dict(denoise=1.0)),
+                    ("denoise 0", dict(denoise=0.0)),
+                    ("variant 1.0", dict(variant="1.0")),
+                    ("a timbre reference alongside the source", dict(reference_audio="r.mp3"))):
+        try:
+            aw.build_restyle_graph(source_audio="s.wav", tags="x", duration=30.0, **kw)
+            ok &= check(f"restyle rejects {bad}", False, "no error raised")
+        except aw.WorkflowError:
+            ok &= check(f"restyle rejects {bad}", True)
+
     # --- 1.0 graph ----------------------------------------------------------
     g10 = aw.build_graph(tags="orchestral", duration=60.0, variant="1.0")
     t10 = {n: v["class_type"] for n, v in g10.items()}

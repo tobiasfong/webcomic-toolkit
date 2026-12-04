@@ -2002,6 +2002,41 @@ on the RTX 3060 Laptop, ACE-Step 1.5 turbo, 12 steps. Driver:
   deliberately not an MCP tool — §7a keeps that server to generation and beat
   analysis.
 
+  ### A cue that must sound LIKE a known piece — sketch it, then restyle
+
+  Settled 2026-12-05 on a main-title cue that had to evoke a famous theme.
+
+  **Text prompts cannot reproduce a named tune.** Five text takes failed: the
+  model has never heard the reference, so every take came back as a new piece,
+  however closely the tags described it.
+
+  **What worked on the first try: a rough sketch, then audio-to-audio.** Write
+  a plain piano sketch in the reference's RHYTHM and METER with your own
+  pitches, then `restyle_track` it. The sketch, VAE-encoded, is the sampler's
+  starting latent, and the tags re-orchestrate it: the sketch carries the
+  shape, the tags only dress it. The same principle as a reference image for a
+  picture.
+
+  `denoise` is the one dial, and the window is narrow:
+
+  | denoise | envelope correlation with the sketch | result |
+  |---|---|---|
+  | **0.45** | **0.79** | rhythm and notes kept, fully re-orchestrated |
+  | 0.65 | 0.12 | rhythm gone — a new piece again |
+
+  Lower keeps more of the sketch's notes, and more of its piano. ⚠ The figures
+  depend on how the envelope is measured: a 50 ms RMS envelope scores the same
+  0.45 take at 0.86, not 0.79. Compare takes within one method; a number from
+  another session is not a threshold.
+
+  **For "deeper, lower", change the SKETCH:** move its melody down an octave
+  and keep the seed and denoise.
+
+  The audio-code LLM is off in a restyle, because the source carries the music.
+  `seconds` must equal the source's length — the encoder conditions on it while
+  the latent's length comes from the file — so trim the source rather than
+  asking for a different length.
+
   ### A LOOPING theme: whole bars, and OGG not MP3
 
   Three things, all measured 2026-08-25 on a VN title theme.
