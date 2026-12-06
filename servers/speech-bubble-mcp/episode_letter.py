@@ -81,6 +81,16 @@ class Episode:
     def plain(self, no):
         return os.path.join(self.home, "plain", f"{self.shot(no)}.mp4")
 
+    def plain_after(self, no):
+        return os.path.join(self.home, "plain", f"{self.shot(no)}_after.mp4")
+
+    def after(self):
+        """lettering.json "after": {"<no>": "<webp>"} -- a clip played straight after picture no's lettered shot,
+        unlettered, so the bubbles sit on the end of the first part (a two-clip picture whose line belongs to its
+        first clip). Relative paths are from the FINALs' folder."""
+        s = _read(self.f("lettering.json"), {})
+        return {int(k): (v if os.path.isabs(v) else os.path.join(self.home, v)) for k, v in s.get("after", {}).items()}
+
     def src(self, f):
         """The picture whose animation a frame plays (a frame may reuse another's)."""
         return int(f["reuse"]) if f.get("reuse") else f["no"]
@@ -120,13 +130,18 @@ def build_plain_shots(episode_path: str, nos: list[int] | None = None) -> list[d
     ep = Episode(episode_path)
     ff = video.find_ffmpeg()
     done = []
+    after = ep.after()
+    jobs = []
     for f in ep.frames:
         no = f["no"]
         if nos and no not in nos:
             continue
         if f.get("reuse"):
             continue                                   # plays the other picture's shot
-        src, out = ep.final(no), ep.plain(no)
+        jobs.append((no, ep.final(no), ep.plain(no)))
+        if no in after:
+            jobs.append((no, after[no], ep.plain_after(no)))
+    for no, src, out in jobs:
         if not os.path.isfile(src):
             done.append({"no": no, "error": "no FINAL"})
             continue
@@ -156,7 +171,7 @@ def build_plain_shots(episode_path: str, nos: list[int] | None = None) -> list[d
 # --------------------------------------------------------------------------- bubbles from the script
 
 def parse(line):
-    m = re.match(r"^([^:]{1,60}):\s*(.*)$", line)
+    m = re.match(r"^([^:]{1,160}):\s*(.*)$", line)     # a label can carry a long description of the speaker
     label, text = (m.group(1).strip(), m.group(2).strip()) if m else ("", line.strip())
     if "caption" in label.lower():
         return {"kind": "caption", "text": text}
@@ -343,12 +358,17 @@ def letter(episode_path: str, nos: list[int] | None = None, assemble: bool = Tru
         r = letter_video(project=ep.project, source=src, bubbles=bubbles, lang="en", name=ep.shot(no),
                          fade=t["fade"], hold=f"{max(0.0, length[no] - base[no]):.3f}")
         rows[no] = {"no": no, "file": r["path"], "seconds": r["seconds"], "held": r.get("held"), "lettered": True}
+    after = ep.after()
+    for no, r in rows.items():
+        if no in after:
+            r["after"] = ep.plain_after(no)
     ordered = [rows[int(s["id"])] for s in doc["shots"] if int(s["id"]) in rows]
     with open(log_p, "w", encoding="utf-8") as fh:
         json.dump(ordered, fh, indent=1)
     res = {"lettered": [r["no"] for r in ordered if nos is None or r["no"] in nos]}
     if assemble and len(ordered) == len(doc["shots"]):
-        res.update(join(ep, ordered))
+        res.update(join(ep, [x for r in ordered
+                             for x in ([r, {"no": r["no"], "file": r["after"]}] if r.get("after") else [r])]))
     elif assemble:
         res["not_assembled"] = "some shots have not been lettered yet"
     return res

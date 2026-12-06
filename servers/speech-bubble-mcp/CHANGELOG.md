@@ -17,8 +17,19 @@
   bubble with `"double": {"tail": [x, y]}` gets a second outline behind and
   offset from it, empty, with its own tail to the second speaker. It is one
   sprite, so the layout page drags it as one balloon.
+- **An "after" clip** (`lettering.json` `"after": {"<no>": "<webp>"}`): a clip
+  played straight after a picture's lettered shot, unlettered. For a picture
+  made of two clips whose line belongs to the first: the picture's FINAL is
+  the first clip, so its bubbles sit on that clip's last frame, and the second
+  clip follows. `build_plain_shots` builds its plain video beside the shot's.
 
 ### Fixed
+
+- **A speaker label longer than 60 characters was read as dialogue.** A label
+  that carries a description of an unnamed speaker ("Classmate 6 (the one with
+  the ponytail ...)") ran past the parser's 60-character limit, so the whole
+  line, label included, went into the bubble and the picture had no speaker.
+  The limit is now 160.
 
 - **Lettering hung on its first shot when run as a tool.** Every ffmpeg the
   server started without its own input inherited the server's stdin, which is
