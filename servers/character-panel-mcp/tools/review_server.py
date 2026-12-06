@@ -123,8 +123,16 @@ class Handler(BaseHTTPRequestHandler):
                     f = episode.frame(episode.load(PATH), int(no))
                     if f.get("status") != "approved":
                         episode.update(PATH, int(no), status="queued")
+                    episode.mark_queued(PATH, int(no))
                     enqueue(int(no), front=bool(body.get("front")))
                 return self._send(200, "{}")
+            if self.path == "/unqueue":                # from the MCP tool: take these out of the line
+                with WAKE:
+                    gone = [int(n) for n in body.get("nos", []) if int(n) in QUEUE]
+                    for n in gone:
+                        QUEUE.remove(n)
+                episode.unqueue(PATH, gone, mark_skip=False)
+                return self._send(200, json.dumps({"unqueued": gone, "rendering": CURRENT[:]}))
             no = int(body.get("no", 0))
             if self.path == "/approve":
                 episode.approve(PATH, no, int(body.get("index", -1)))
@@ -133,6 +141,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, json.dumps({"held": True}))
                 if episode.frame(episode.load(PATH), no).get("status") != "approved":
                     episode.update(PATH, no, status="queued")
+                episode.mark_queued(PATH, no)
                 enqueue(no, front=True)
             elif self.path == "/pick":
                 # the version he is looking at, kept in the episode file so a refresh shows it and a fix starts from it

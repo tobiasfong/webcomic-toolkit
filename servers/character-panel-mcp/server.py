@@ -1380,6 +1380,28 @@ def render_frames(episode_path: str, nos: list[int], port: int = 8765, front: bo
 
 
 @mcp.tool()
+def unqueue_frames(episode_path: str, nos: list[int], port: int = 8765) -> dict:
+    """Take pictures out of the review page's render queue (a reroll called off, a leftover take not wanted).
+    Each goes back to "review" (or "todo" if never rendered); an approved picture stays approved and gets no
+    extra take. A render already running is not stopped.
+    A page started before /unqueue existed answers 404: the pictures are then marked to be skipped when their
+    turn comes, which its worker honors because it reloads episode.py before every picture."""
+    p = os.path.abspath(episode_path)
+    try:
+        if os.path.normcase(_page(port).get("path") or "") != os.path.normcase(p):
+            port = _review_port_for(p)
+        if port:
+            r = _page(port, "/unqueue", {"nos": list(nos)})
+            return {"unqueued": r.get("unqueued", []), "rendering": r.get("rendering", []), "how": "removed from the line"}
+    except _url.HTTPError as e:
+        if e.code != 404:
+            raise
+    except (OSError, ValueError):
+        pass
+    return {"unqueued": epi.unqueue(episode_path, list(nos), mark_skip=True), "how": "marked to skip (page predates /unqueue)"}
+
+
+@mcp.tool()
 def check_frame(episode_path: str, no: int, state: str, note: str = "") -> dict:
     """Record Claude's check of a picture, shown on its card before the author looks.
 

@@ -85,7 +85,7 @@ detail):
   height. Zero GPU, zero tokens, instant to iterate.
 - **`check_status`** — are both ComfyUIs up?
 - **Episodes of stills** — `new_episode` · `episode_status` · `frame_prompt` ·
-  `set_frame` · `open_review` · `render_frames` · `check_frame` · `attach_fix` ·
+  `set_frame` · `open_review` · `render_frames` · `unqueue_frames` · `check_frame` · `attach_fix` ·
   `approve_frame`, and for fixing one part of a still: `fix_box` ·
   `erase_background` · `take_author_edit` · `shrink_feature` · `mirror_hand` ·
   `zoom_grid` · `compare_versions`. See below.

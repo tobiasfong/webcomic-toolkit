@@ -301,11 +301,15 @@ def prompt_for(ep: dict, f: dict) -> str:
         parts.append(scene["bg_sentence"].format(who=who, desc="; ".join(
             _char(ep["project"], c)["description"].rstrip(". ") for c in bg)))
     elif bg:
-        who = ", ".join(f"the character from image {n + 1 + i}" for i in range(len(bg)))
+        # Each background person is tied to its own image and drawn once, as ONE group on one side. The old
+        # wording ("spread out across the background, and they are image 2, image 3: desc; desc") drew the pair
+        # twice, once on each side, and copied the foreground character into the background (2026-12-06, ep07
+        # pictures 10 and 12: "GET RID OF CLONES").
         seated = scene.get("bg_lead", "{n} people seated at the tables").format(n=len(bg))
-        parts.append(f"The only other people in the {room} are {seated} spread out "
-                     f"across the background, and they are {who}: "
-                     + "; ".join(_char(ep["project"], c)["description"].rstrip(". ") for c in bg) + ".")
+        who = "; ".join(f"the character from image {n + 1 + i}, {_char(ep['project'], c)['description'].rstrip('. ')}"
+                        for i, c in enumerate(bg))
+        parts.append(f"The only other people in the {room} are {seated}, standing together as one small group on "
+                     f"one side of the background, each a different person drawn once: {who}.")
     props = _props(ep, f)
     for i, (pid, p) in enumerate(props):
         parts.append(f"The {p['name_in_prompt']} is the one shown in image {n + 1 + len(bg) + i}: {p['description']}.")
@@ -313,7 +317,7 @@ def prompt_for(ep: dict, f: dict) -> str:
         # the place as an IMAGE: an empty plate keeps strangers out where words could not
         parts.append(f"The setting is the room shown in image {n + 1 + len(bg) + len(props)}, exactly as it is "
                      f"there, with only the characters named above in it.")
-    if n > 1:
+    if n > 1 or (n == 1 and bg):
         parts.append("Each keeps the face, hair and costume of their own reference image.")
     elif n == 1:
         parts.append("The character keeps the face and hair of the reference image.")
@@ -464,6 +468,36 @@ def insert_after(path: str, after: int, fields: dict) -> dict:
         ep["frames"].sort(key=lambda f: f["no"])
         save(path, ep)
         return nf
+
+
+def unqueue(path: str, nos: list[int], mark_skip: bool = True) -> list[int]:
+    """Call off queued renders. A picture waiting in the queue goes back to what it was ("review" with renders,
+    "todo" without; an approved picture stays approved). mark_skip: also set skip_once, so a page that still holds
+    the number in its line skips it when its turn comes (render() reloads this module before each picture, so this
+    works on a page started before the unqueue endpoint existed). The page's /unqueue takes the number out of its
+    line itself and passes mark_skip=False. A render already running is not stopped.
+    Added 2026-12-06: an approved picture's leftover reroll had no way out of the line, and the author asked
+    "What's the point of saving and hiding an extra take...just remove it.\""""
+    done = []
+    with LOCK:
+        ep = load(path)
+        for no in nos:
+            f = frame(ep, no)
+            if f.get("status") == "rendering":
+                continue
+            if f.get("status") == "queued":
+                f["status"] = "review" if f.get("renders") else "todo"
+            if mark_skip:
+                f["skip_once"] = True
+            done.append(no)
+        save(path, ep)
+    return done
+
+
+def mark_queued(path: str, no: int) -> None:
+    """A picture queued again renders again: clear a skip left by an earlier unqueue."""
+    if frame(load(path), no).get("skip_once"):
+        update(path, no, skip_once=False)
 
 
 def hold_reroll(path: str, no: int) -> bool:

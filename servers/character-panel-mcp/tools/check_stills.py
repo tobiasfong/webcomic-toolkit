@@ -80,6 +80,21 @@ def _stills_tests(tmp: str) -> None:
         assert epi.hold_reroll(path, 1) is False
     check("an unapplied note holds a reroll", note_holds_reroll)
 
+    def unqueue_calls_off_a_render():
+        epi.update(path, 2, status="queued", renders=[])
+        assert epi.unqueue(path, [2]) == [2]
+        f = epi.frame(epi.load(path), 2)
+        assert f["status"] == "todo" and f["skip_once"], f
+        assert epi.render(path, 2) is None                     # skipped: no GPU call, the mark is used up
+        assert not epi.frame(epi.load(path), 2)["skip_once"]
+        epi.unqueue(path, [2])
+        epi.mark_queued(path, 2)                               # queued again: it must render this time
+        assert not epi.frame(epi.load(path), 2)["skip_once"]
+        epi.update(path, 2, status="rendering")
+        assert epi.unqueue(path, [2]) == []                    # a running render is not touched
+        epi.update(path, 2, status="todo")
+    check("unqueue: a called-off render is skipped once, a requeue clears it", unqueue_calls_off_a_render)
+
     def approve_shows_only_approved():
         render = os.path.join(tmp, "ep", "frames", "p01_5.png")
         os.makedirs(os.path.dirname(render), exist_ok=True)

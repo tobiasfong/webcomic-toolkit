@@ -12,12 +12,22 @@ releases are tagged `character-panel-mcp@vX.Y.Z`.
 
 ### Added
 
+- **`unqueue_frames`** — take pictures out of the review page's render queue. The page could only add, so a
+  called-off reroll (an approved picture's leftover take, a reroll sent to the back by mistake) had to render
+  anyway. The page gets a `/unqueue` endpoint; on a page started before it, the pictures are marked
+  `skip_once` instead, which its worker honors because it reloads `episode.py` before each picture.
+
 - **A scene's own sentence for its background person** (`"bg_sentence"` in an episode scene, with `{who}`
   and `{desc}`). For one fixed figure in a fixed place, such as a patient in the bed: the generic "seated at
   the tables, spread out across the background" put him anywhere, and with no one named the bed came back
   empty in every picture of the room.
 
 ### Fixed
+
+- **Background people cloned in episode stills.** The generic background sentence ("spread out across the
+  background, and they are image 2, image 3: desc; desc") drew a pair twice, once on each side, and copied the
+  foreground character into the background. Each background person is now tied to their own image, as one
+  group on one side, each a different person drawn once.
 
 - **`open_review` reuses a page already open on the episode, on any port from 8765 to 8784**, and says
   which port in its result. It used to check only the port it was given, so with Webcomic Studio showing
