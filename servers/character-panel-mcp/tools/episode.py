@@ -317,8 +317,17 @@ def prompt_for(ep: dict, f: dict) -> str:
         # the place as an IMAGE: an empty plate keeps strangers out where words could not
         parts.append(f"The setting is the room shown in image {n + 1 + len(bg) + len(props)}, exactly as it is "
                      f"there, with only the characters named above in it.")
+    # A costume swapped in for this scene or frame must beat the reference's: "keeps ... costume of their own
+    # reference image" put both jackets back on two people who had taken them off (2026-12-10, ep08 pictures
+    # 50-55), whatever the costume words said. With a swap, the references give face and hair only.
+    # A frame's own `desc` dresses the character too (bare shoulders under a blanket, ep08 picture 62).
+    swapped = {**scene.get("costumes", {}), **f.get("costumes", {}),
+               **{c: d for c, d in (f.get("desc") or {}).items() if d}}
     if n > 1 or (n == 1 and bg):
-        parts.append("Each keeps the face, hair and costume of their own reference image.")
+        if any(c in swapped for c in f.get("chars", [])):
+            parts.append("Each keeps the face and hair of their own reference image, dressed as described above.")
+        else:
+            parts.append("Each keeps the face, hair and costume of their own reference image.")
     elif n == 1:
         parts.append("The character keeps the face and hair of the reference image.")
     # A frame may carry its own style line. A picture with nobody in it needs one: an episode style that says how
