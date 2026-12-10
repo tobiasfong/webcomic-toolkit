@@ -4,6 +4,14 @@
 
 ### Added
 
+- **Italics in a bubble.** Text the script sets between `_underscores_` (a book title) is drawn in the
+  lettering font's italic sibling (Comic Sans Bold Italic for Comic Sans Bold), and the underscores are no
+  longer printed. Each word of the span is marked on its own, so wrapping can never split a pair.
+- **A bubble at an exact time** (`"start_exact"`, seconds into the shot). It comes in then even while the
+  bubble before it is still being read: a second speaker who talks before the first line could be read
+  through, such as a two-clip picture whose second clip is the other speaker. The shot lasts until every
+  bubble has been read. `build_lettering_layout` keeps it on a rebuild, as it keeps `start`.
+
 - **Whole-episode lettering as tools** (`episode_letter.py`): `build_plain_shots`
   (each approved animation as a plain 1920x1080, 24 fps video, every WebP frame
   held for its own duration so trims and speed changes play as approved),

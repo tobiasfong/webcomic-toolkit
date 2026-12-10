@@ -96,33 +96,57 @@ def load_font(path: str, size: int) -> ImageFont.FreeTypeFont:
     return f
 
 
+# Italic sibling of each lettering font, for words the script sets in italics (a book title). Bold italic,
+# because the lettering itself is bold.
+ITALIC_OF = {"comicbd.ttf": "comicz.ttf", "comic.ttf": "comici.ttf", "segoeuib.ttf": "segoeuiz.ttf",
+             "segoeui.ttf": "segoeuii.ttf", "arialbd.ttf": "arialbi.ttf", "arial.ttf": "ariali.ttf"}
+
+_ITALIC_SPAN = re.compile(r"_([^_\n]+)_")
+
+
+def mark_italic_words(text: str) -> str:
+    """Italics arrive from the script as _underscores_ around a span ("_The Tale of Genji_"). Mark each WORD of
+    the span on its own ("_The_ _Tale_ ...") so that wrapping, which breaks between words, can never split a
+    marker pair across two lines. The markers are not drawn; MixedFont sets what lies between them in italics."""
+    return _ITALIC_SPAN.sub(lambda m: " ".join(f"_{w}_" for w in m.group(1).split()), text)
+
+
 class MixedFont:
     """A bubble font that falls back per character: CJK runs (kana, kanji, CJK punctuation) in a CJK font, the
     rest in the bubble's own font, measured and drawn as one line. Made for an English bubble that carries a
     Japanese phrase ("Good job! お疲れ様です。"): the English lettering font has no kana, so without this they
-    render as empty boxes. A line with no CJK in it measures and draws exactly as the primary font alone."""
+    render as empty boxes. A line with no CJK in it measures and draws exactly as the primary font alone.
+    Text between _underscores_ (see mark_italic_words) is set in the font's italic sibling; the underscores
+    themselves are neither measured nor drawn."""
 
-    def __init__(self, primary: ImageFont.FreeTypeFont, size: int):
+    def __init__(self, primary: ImageFont.FreeTypeFont, size: int, path: str | None = None):
         self.primary, self.size = primary, int(size)
         self._cjk = {}
+        ital = ITALIC_OF.get(os.path.basename(path or "").lower())
+        ital = os.path.join(os.path.dirname(path), ital) if ital else None
+        self.italic = load_font(ital, size) if ital and os.path.isfile(ital) else primary
 
-    def _font_for(self, run: str) -> ImageFont.FreeTypeFont:
+    def _font_for(self, run: str, italic: bool = False) -> ImageFont.FreeTypeFont:
         if not is_wide(run[0]):
-            return self.primary
+            return self.italic if italic else self.primary
         lang = "ja" if any(0x3040 <= ord(c) <= 0x30FF for c in run) else "zh"
         if lang not in self._cjk:
             self._cjk[lang] = load_font(resolve_font_path(lang), self.size)
         return self._cjk[lang]
 
     def runs(self, text: str) -> list[tuple[str, ImageFont.FreeTypeFont]]:
-        out: list[tuple[str, ImageFont.FreeTypeFont]] = []
+        out: list[tuple[str, bool]] = []
+        italic = False
         for ch in text:
+            if ch == "_":
+                italic = not italic
+                continue
             wide = is_wide(ch)
-            if out and is_wide(out[-1][0][0]) == wide:
-                out[-1] = (out[-1][0] + ch, out[-1][1])
+            if out and is_wide(out[-1][0][0]) == wide and out[-1][1] == italic:
+                out[-1] = (out[-1][0] + ch, italic)
             else:
-                out.append((ch, None))
-        return [(s, self._font_for(s)) for s, _ in out]
+                out.append((ch, italic))
+        return [(s, self._font_for(s, it)) for s, it in out]
 
     def getlength(self, text: str) -> float:
         return sum(f.getlength(s) for s, f in self.runs(text)) if text else 0.0
@@ -147,7 +171,7 @@ def load_mixed(path: str, size: int, lang: str):
     """The font a bubble measures and draws with: CJK languages use their own font as is; every other
     language gets per-character CJK fallback."""
     f = load_font(path, size)
-    return f if lang in ("ja", "zh", "ko") else MixedFont(f, size)
+    return f if lang in ("ja", "zh", "ko") else MixedFont(f, size, path)
 
 
 # --- tokens and kinsoku ------------------------------------------------------
@@ -156,7 +180,7 @@ NO_START = set("、。，．,.・：；:;？！?!ー」』）】〉》〕］｝\
                "っゃゅょぁぃぅぇぉゎッャュョァィゥェォヮヵヶ)]}")
 NO_END = set("「『（【〈《〔［｛“‘([{")
 
-_TOKEN = re.compile(r"\s+|[A-Za-z0-9\u00C0-\u024F'’\-]+|.", re.S)
+_TOKEN = re.compile(r"\s+|[A-Za-z0-9\u00C0-\u024F'’\-_]+|.", re.S)   # "_" keeps an italic word's markers on it
 
 
 def is_wide(ch: str) -> bool:
@@ -243,6 +267,7 @@ def horizontal_candidates(text: str, font, line_h: float,
                           max_lines: int = 9) -> list[Layout]:
     """One layout per achievable line count, each at the NARROWEST width that
     still gives that count -- i.e. the most balanced version of it."""
+    text = mark_italic_words(text)
     paras = [tokenize(p) for p in text.split("\n")]
     words = [t.text for toks in paras for t in toks]
     if not words:

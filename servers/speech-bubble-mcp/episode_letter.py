@@ -299,7 +299,7 @@ def build_layout(episode_path: str) -> dict:
         no = f["no"]
         bs = recommend([dict(b) for b in specs[no]]) + [dict(b) for b in extra.get(no, [])]
         for b in bs:
-            for k in ("at", "max_width", "tail", "start"):     # his placements and timings win over the recommendation
+            for k in ("at", "max_width", "tail", "start", "start_exact"):     # his placements and timings win over the recommendation
                 if b["id"] in old and k in old[b["id"]]:
                     b[k] = old[b["id"]][k]
         hp = os.path.join(hold_dir, f"p{no:02d}.png")
@@ -317,15 +317,22 @@ def build_layout(episode_path: str) -> dict:
 
 def _plan(shot, base, t):
     """Each bubble's start and the shot's length. A bubble may carry its own "start" (seconds into the shot): it
-    comes in no earlier than that -- for a line that must wait for the action (a cough after the man sits up)."""
+    comes in no earlier than that -- for a line that must wait for the action (a cough after the man sits up).
+    "start_exact" brings it in at exactly that time even while the bubble before is still being read -- for a
+    second speaker who talks before the first line could be read through (a two-clip picture whose b clip is the
+    second speaker). The shot lasts until every bubble has been read."""
     start, starts, need = t["lead"], [], 0.0
     for b in shot["bubbles"]:
-        if b.get("start") is not None:
-            start = max(start, float(b["start"]))
         read = max(t["min_read"], len(b["text"]) / t["cps"])
-        starts.append(round(start, 3))
-        need = start + read + t["tail"]
-        start += t["fade"] + read
+        if b.get("start_exact") is not None:
+            at = float(b["start_exact"])
+        else:
+            if b.get("start") is not None:
+                start = max(start, float(b["start"]))
+            at = start
+        starts.append(round(at, 3))
+        need = max(need, at + read + t["tail"])
+        start = max(start, at + t["fade"] + read)
     return starts, max(base, need) if shot["bubbles"] else base
 
 
