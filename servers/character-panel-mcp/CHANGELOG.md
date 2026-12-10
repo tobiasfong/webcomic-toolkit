@@ -24,11 +24,6 @@ releases are tagged `character-panel-mcp@vX.Y.Z`.
 
 ### Fixed
 
-- **A costume swap lost to the reference's costume.** With two or more characters, every picture said "each
-  keeps the face, hair and costume of their own reference image", so two people who had taken their jackets
-  off came back wearing them, whatever the costume words said. When a scene or frame swaps a character's
-  costume (or a frame's `desc` dresses them), the line now keeps only face and hair from the references.
-
 - **Background people cloned in episode stills.** The generic background sentence ("spread out across the
   background, and they are image 2, image 3: desc; desc") drew a pair twice, once on each side, and copied the
   foreground character into the background. Each background person is now tied to their own image, as one
