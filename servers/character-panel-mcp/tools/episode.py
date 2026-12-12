@@ -365,7 +365,15 @@ def render(path: str, no: int) -> str | None:
     try:
         boxes = [(b["desc"], tuple(b["box"])) for b in f.get("layout", [])] or None
         out = kw.generate(prompt_for(ep, f), os.path.join(ep_dir, "frames"), w, h, seed=seed, stem=f"p{no:02d}",
-                          refs=refs_for(path, ep, f) or None, boxes=boxes, add_style=False)   # the episode's style
+                          refs=refs_for(path, ep, f) or None, boxes=boxes, add_style=False,   # the episode's style
+                          # ref_megapixels: a smaller size per reference for a big group shot. Eight references
+                          # at 1.0 ran ~324 s a step against ~3 s for one (2026-12-12): render time climbs far
+                          # faster than the reference count, so a crowded picture is where to trade size for time.
+                          megapixels=float(f.get("ref_megapixels", 1.0)),
+                          # The timeout counts QUEUE time too. An eight-reference picture took ~87 min
+                          # (2026-12-12) and every picture behind it hit the old 900 s and lost its record,
+                          # though ComfyUI rendered them all. Klein renders one at a time, so wait it out.
+                          timeout=4 * 3600)
     except Exception:
         if not was_approved:
             update(path, no, status="reroll")

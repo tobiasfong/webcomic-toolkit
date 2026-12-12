@@ -1272,7 +1272,7 @@ def frame_prompt(episode_path: str, no: int) -> dict:
 
 
 _FRAME_FIELDS = {"prompt", "desc", "chars", "extras", "costumes", "extras_lead", "layout", "staging", "script",
-                 "scene", "section", "reuse", "bg", "ref_top"}
+                 "scene", "section", "reuse", "bg", "ref_top", "ref_megapixels"}
 
 
 @mcp.tool()
