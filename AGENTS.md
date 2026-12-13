@@ -2037,6 +2037,48 @@ on the RTX 3060 Laptop, ACE-Step 1.5 turbo, 12 steps. Driver:
   the latent's length comes from the file — so trim the source rather than
   asking for a different length.
 
+  ### NEW LYRICS on an existing song — restyle it, not extend it
+
+  Settled 2026-12-13, lengthening an approved vocal theme with new verses.
+
+  `extend_track` composes fresh music for the new stretch, so the result
+  sounded like "two different songs sewn together", however the seam was
+  treated. `restyle_track` on the approved song itself, at denoise 0.45 with the
+  original tags, seed, bpm and key and only the lyrics changed, keeps the
+  song's own band, melody and timing and re-sings the words. The author judged
+  it "a much better way of extending the song". Then stitch the re-sung
+  sections onto the original.
+
+  Three rules, each learned by breaking it:
+
+  1. **Every new section must fit an old slot by mora count.** Restyle sings
+     over the OLD melody, so a section far longer than the slot it lands on is
+     skipped outright, not crammed: 51 morae over a 30-mora pre-chorus vanished
+     whole. Count the old sections, map each new one to the slot it fits
+     (moving a section to a roomier slot is fine), and label it with the
+     section marker of the music it sits on. Line for line within ±1 is the
+     target. Never cut the author's lines to make them fit; he can rework
+     words to an exact count.
+  2. **The source must contain every slot the new lyrics use.** A source cut
+     ten seconds short of the last chorus's slot looked like four bad seeds in
+     a row (old words, dropped lines, a whole chorus missing) before anyone
+     compared the slot times against the source's end. Check the original
+     subtitles or vocal stem for where the last sung line ENDS, and run the
+     source a few seconds past it, or the final word is cut off.
+  3. **Start every take on the same bar of the original.** Then all takes
+     share one clock and any section can be spliced from any take in a vocal
+     gap. When two takes overlap at a splice, delay the second by exactly one
+     beat, not a free amount, so it stays on the grid.
+
+  Where the old vocal is strongest (a long held note), 0.45 can let the OLD
+  words survive. Fix the slot first (rule 2); rerolling seeds does not.
+  Write two easily confused neighboring words in kanji rather than hiragana,
+  which gives the encoder a clearer boundary.
+
+  ⚠ A restyle on the music ComfyUI holds the 6 GB card. Running one while
+  LTX is rendering on the other ComfyUI crashed an LTX take mid-load. Pause
+  the video queue first.
+
   ### A LOOPING theme: whole bars, and OGG not MP3
 
   Three things, all measured 2026-08-25 on a VN title theme.
