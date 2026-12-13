@@ -2070,14 +2070,15 @@ on the RTX 3060 Laptop, ACE-Step 1.5 turbo, 12 steps. Driver:
      gap. When two takes overlap at a splice, delay the second by exactly one
      beat, not a free amount, so it stays on the grid.
 
-  Where the old vocal is strongest (a long held note), 0.45 can let the OLD
-  words survive. Fix the slot first (rule 2); rerolling seeds does not.
-  Write two easily confused neighboring words in kanji rather than hiragana,
-  which gives the encoder a clearer boundary.
+  When OLD words come back, suspect the source window first (rule 2):
+  rerolling seeds does not fix it. Write two easily confused neighboring words
+  in kanji rather than hiragana, which gives the encoder a clearer boundary.
 
-  ⚠ A restyle on the music ComfyUI holds the 6 GB card. Running one while
-  LTX is rendering on the other ComfyUI crashed an LTX take mid-load. Pause
-  the video queue first.
+  ⚠ The two ComfyUIs (music on 8188, Klein and LTX on 8189) share one 6 GB
+  card. One ComfyUI queues its own jobs one at a time and is safe; a job on
+  each AT ONCE is not: a restyle started while an LTX take was running
+  crashed the take mid-load. Run one job across both at a time, and pause the
+  other queue first.
 
   ### A LOOPING theme: whole bars, and OGG not MP3
 
