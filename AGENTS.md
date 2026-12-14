@@ -2203,6 +2203,26 @@ Four things a session must carry without looking anything up:
   which all four servers import. An unbounded `mcp>=1.2.0` resolves to 2.0 on a
   fresh install and dies at import. Verified 2026-08-06: bounded → 1.29.0,
   unbounded → 2.0.0. Existing venvs are unaffected; this bites new installs only.
+- **⚠ Every queued run gets a watcher, or the laptop sleeps mid-run.** Whenever
+  work is queued -- an episode's animation line (`animate_episode`), a batch of
+  stills (`render_frames`), anything that renders after the turn ends -- launch
+  a background task in the SAME message that waits until the line is empty
+  (poll `anim_queue.json`/`anim_runner.json`, or the stills queue), and
+  relaunch one whenever a watcher ends while work remains (after a pause for
+  music, say). Reporting each section as it lands is a bonus; the point is
+  that it RUNS.
+
+  Why: the desktop app's "Keep computer awake while Claude works" holds only
+  while a turn or a background task of the agent is running. The servers'
+  runners are separate processes and do not count, and Windows sleeps after
+  15 minutes idle on AC. Measured 2026-12-13: a 95-take run was queued with no
+  watcher; 15 minutes after the last turn Windows logged "entering sleep,
+  reason: System Idle", and one take sat frozen 87 minutes until the lid was
+  touched. Every earlier run had a section watcher and never slept; the
+  overnight stills run the same week was held by a monitor until 05:51 and the
+  laptop slept at 05:56, which is the intended behavior: awake while there is
+  work, asleep once it is done. A watcher started BY a server does not hold
+  the app either -- it must be the agent's own background task.
 - ComfyUI runs prompts **serially**. Submit one job at a time; stacked jobs burn
   their timeouts waiting in queue.
 
