@@ -30,7 +30,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import functools
 import shutil
+import threading
 import time
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -58,10 +60,69 @@ def _load() -> dict:
 
 def _save(data: dict) -> None:
     os.makedirs(OUTPUT_ROOT, exist_ok=True)
-    tmp = MANIFEST + ".tmp"
+    # A temp name of its OWN per writer. With one shared ".tmp", two processes saving at once (a Higgsfield
+    # script and the episode's LTX runner, 2026-12-16) wrote into the same file and left a manifest with a
+    # second document's tail after the first: every later take failed to load the library.
+    tmp = f"{MANIFEST}.{os.getpid()}.{threading.get_ident()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
-    os.replace(tmp, MANIFEST)   # atomic — a half-written manifest loses the library
+    for attempt in range(20):   # Windows refuses the replace while another process holds the manifest open
+        try:
+            os.replace(tmp, MANIFEST)   # atomic — a half-written manifest loses the library
+            return
+        except PermissionError:
+            time.sleep(0.25)
+    os.replace(tmp, MANIFEST)
+
+
+class _ManifestLock:
+    """Cross-process lock around a load-modify-save of the manifest, so two writers cannot each load the old
+    library and the second save drop the first one's take. A lock FILE, created exclusively; a stale one (its
+    holder died) is broken after 60 s."""
+
+    path = MANIFEST + ".lock"
+
+    def __enter__(self):
+        os.makedirs(OUTPUT_ROOT, exist_ok=True)
+        t0 = time.time()
+        while True:
+            try:
+                os.close(os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(self.path) > 60:
+                        os.remove(self.path)
+                        continue
+                except OSError:
+                    pass
+                if time.time() - t0 > 120:
+                    raise TimeoutError(f"shot library locked: {self.path}")
+                time.sleep(0.1)
+
+    def __exit__(self, *exc):
+        try:
+            os.remove(self.path)
+        except OSError:
+            pass
+
+
+_HELD = threading.local()
+
+
+def _locked(fn):
+    """Run a load-modify-save of the manifest under _ManifestLock (re-entrant within one thread)."""
+    @functools.wraps(fn)
+    def wrap(*a, **kw):
+        if getattr(_HELD, "n", 0):
+            return fn(*a, **kw)
+        with _ManifestLock():
+            _HELD.n = 1
+            try:
+                return fn(*a, **kw)
+            finally:
+                _HELD.n = 0
+    return wrap
 
 
 def new_shot_id(name: str, seed: int) -> str:
@@ -96,6 +157,7 @@ def final_dir(project: str, name: str) -> str:
     return base
 
 
+@_locked
 def record(project: str, shot_id: str, name: str, recipe: dict,
            files: dict[str, str], metrics: dict | None = None) -> dict:
     entry = {
@@ -156,6 +218,7 @@ def projects() -> list[str]:
     return sorted({s["project"] for s in _load()["shots"]})
 
 
+@_locked
 def approve(shot_id: str, slug: str | None = None) -> dict:
     """Lock a take as this shot's canon and publish it under a STABLE name.
 
@@ -201,6 +264,7 @@ def approve(shot_id: str, slug: str | None = None) -> dict:
     return entry
 
 
+@_locked
 def forget(shot_id: str) -> bool:
     """Delete a take's folder and its manifest entry. Refuses an approved one."""
     data = _load()
@@ -220,6 +284,7 @@ def forget(shot_id: str) -> bool:
     return True
 
 
+@_locked
 def forget_rejected(project: str, name: str | None = None) -> dict:
     """Bulk-delete every unapproved take, keeping the canon.
 
@@ -246,6 +311,7 @@ def forget_rejected(project: str, name: str | None = None) -> dict:
             "ids": [s["id"] for s in doomed]}
 
 
+@_locked
 def attach(shot_id: str, key: str, path: str) -> dict | None:
     """Attach a derived artifact (a retimed copy, a composite) to a take."""
     data = _load()
@@ -257,6 +323,7 @@ def attach(shot_id: str, key: str, path: str) -> dict | None:
     return None
 
 
+@_locked
 def set_metrics(shot_id: str, metrics: dict) -> dict | None:
     data = _load()
     for s in data["shots"]:
