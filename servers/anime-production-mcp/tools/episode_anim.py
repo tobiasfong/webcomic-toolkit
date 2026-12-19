@@ -62,7 +62,11 @@ class Episode:
     def f(self, name):
         return os.path.join(self.dir, name)
 
-    def shot(self, no: int) -> str:
+    def shot(self, no) -> str:
+        # An inserted picture is numbered "45b": pad the digits, keep the letter (its takes are named ep11_p45b_...).
+        if isinstance(no, str):
+            digits = no.rstrip("abcdefghijklmnopqrstuvwxyz")
+            return f"{self.name}_p{int(digits):02d}{no[len(digits):]}"
         return f"{self.name}_p{no:02d}"
 
     def final(self, no: int) -> str:
@@ -192,6 +196,9 @@ def queue(episode_path: str, nos: list[int], seeds: list[int] | None = None, fro
     `clip` ("b") queues each picture's second clip (its "clips" entry in episode.json) instead of the picture.
     `after` puts the new entries right behind that picture's entry in the line (or at the end if it is not there)."""
     ep = Episode(episode_path)
+    unknown = [no for no in nos if no not in ep.frames]
+    if unknown:     # 2026-12-19: "126b" queued as a picture (it is clip "b" of 126) crashed the runner on pickup
+        raise ValueError(f"no picture {unknown} in episode.json; a second clip is queued as its picture with clip='b'")
     if clip:
         missing = [no for no in nos if clip not in (ep.frames[no].get("clips") or {})]
         if missing:
@@ -287,10 +294,10 @@ def run(episode_path: str):
             no, clip = job["no"], job.get("clip")
             key = _label(job)                       # 69, or "69b" for its second clip
             state["current"] = {"no": key, "seeds": job["seeds"], "since": time.time()}
-            f = ep.frames[no]
-            prompt = ep.motions().get(str(key))
             t0 = time.time()
-            try:
+            try:                                    # everything per job inside: one bad entry must not end the line
+                f = ep.frames[no]
+                prompt = ep.motions().get(str(key))
                 if not prompt or unchecked(ep, [key]):
                     raise ValueError("prompt missing or not checked against its still")
                 src = (f.get("clips") or {}).get(clip, {}) if clip else f

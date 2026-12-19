@@ -2212,6 +2212,13 @@ Four things a session must carry without looking anything up:
   music, say). Reporting each section as it lands is a bonus; the point is
   that it RUNS.
 
+  ⚠ **Use `servers/anime-production-mcp/tools/watch_line.py <episode.json>`
+  (`--each` to exit as each take lands), not a loop counting log lines.** A
+  log counter cannot tell a slow take from a DEAD runner: on 2026-12-19 a bad
+  queue entry killed the runner on pickup and the counter waited 15 minutes on
+  nothing. The watcher restarts a dead runner, prints its log tail, and exits 2
+  after three restarts so the agent hears of it.
+
   Why: the desktop app's "Keep computer awake while Claude works" holds only
   while a turn or a background task of the agent is running. The servers'
   runners are separate processes and do not count, and Windows sleeps after
