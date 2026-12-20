@@ -18,6 +18,8 @@ Files beside the episode (no code per episode):
                            "second_tails": {"<no>": [x, y]}}   -- fractions of the frame; a picture in
                           second_tails gets a double-layered balloon (one line said by two characters at once)
     lettering.json        {"timing": {"cps", "min_read", "lead", "fade", "tail", "target"},
+                           "screen": {"<no>": {"seed": [x, y], "zoom": 1.08}},   -- a phone screen held still with a
+                          push-in, its chat line drawn into the screen's own bubble (see Episode.screens, screen.py)
                            "extra": {"<no>": [bubble, ...]}}   -- lettering that is not a script line ("TO BE
                           CONTINUED"); target = the episode's length in seconds (the last shot's hold is stretched to
                           land on it, e.g. the end of its song), 0 for none
@@ -99,6 +101,25 @@ class Episode:
         s = _read(self.f("lettering.json"), {})
         return {**TIMING, **s.get("timing", {})}, {int(k): v for k, v in s.get("extra", {}).items()}
 
+    def screens(self):
+        """lettering.json "screen": {"<no>": {"seed": [x, y], "zoom": 1.08, ...}} -- a picture that is a phone (or
+        any screen) held still with a slow push-in instead of an animation. With a "seed" (a point inside the
+        empty message bubble the picture shows, as fractions of the frame), its non-caption lines are drawn INTO
+        that bubble at the screen's angle (screen.py) rather than as balloons; captions stay captions. Optional:
+        "zoom", "tol", "font", "color", "max_px", "pad", "px" (an exact size), "rotate" (degrees anticlockwise),
+        "line_gap", "edge" (see screen.plan), "labels" (the app's own text, see screen.add_labels), "still" (a
+        cleaned copy of the approved still to use, relative to the episode folder)."""
+        s = _read(self.f("lettering.json"), {})
+        return {int(k): v for k, v in s.get("screen", {}).items()}
+
+    def still(self, f):
+        p = f.get("approved") or ""
+        return p if os.path.isabs(p) else os.path.join(self.dir, p)
+
+    def on_screen(self, no):
+        """True when picture no's spoken lines are drawn on its screen, not as balloons."""
+        return bool(self.screens().get(no, {}).get("seed"))
+
     def tails(self):
         t = _read(self.f("tails.json"), {})
         return ({int(k): v for k, v in t.get("tails", {}).items()},
@@ -131,6 +152,8 @@ def build_plain_shots(episode_path: str, nos: list[int] | None = None) -> list[d
     ff = video.find_ffmpeg()
     done = []
     after = ep.after()
+    screens = ep.screens()
+    t, _ = ep.settings()
     jobs = []
     for f in ep.frames:
         no = f["no"]
@@ -138,6 +161,9 @@ def build_plain_shots(episode_path: str, nos: list[int] | None = None) -> list[d
             continue
         if f.get("reuse"):
             continue                                   # plays the other picture's shot
+        if no in screens:
+            done.append(_screen_shot(ep, f, screens[no], t))
+            continue
         jobs.append((no, ep.final(no), ep.plain(no)))
         if no in after:
             jobs.append((no, after[no], ep.plain_after(no)))
@@ -168,6 +194,27 @@ def build_plain_shots(episode_path: str, nos: list[int] | None = None) -> list[d
     return done
 
 
+def _screen_shot(ep: Episode, f: dict, cfg: dict, t: dict) -> dict:
+    """A screen picture's plain shot: its approved still with a slow push-in, its spoken lines (if it has a seed)
+    drawn into the screen's message bubble. Long enough for every line to be read, so lettering holds nothing."""
+    import screen
+    no, still = f["no"], (os.path.join(ep.dir, cfg["still"]) if cfg.get("still") else ep.still(f))
+    if not os.path.isfile(still):
+        return {"no": no, "error": "no approved still"}
+    lines = [parse(l) for l in f.get("script", [])]
+    shown = [b["text"] for b in lines if b["kind"] != "caption"] if cfg.get("seed") else []
+    text = " ".join(shown) or None
+    secs = t["lead"] + sum(t["fade"] + max(t["min_read"], len(b["text"]) / t["cps"]) for b in lines) + t["tail"]
+    r = screen.render(still, ep.plain(no), max(secs, float(cfg.get("min_seconds", 2.0))), text, cfg.get("seed"),
+                      start=t["lead"], fade=t["fade"], zoom=float(cfg.get("zoom", 1.08)), fps=FPS,
+                      tol=int(cfg.get("tol", 5)), font=cfg.get("font"), color=tuple(cfg.get("color", (20, 20, 20))),
+                      max_px=int(cfg.get("max_px", 0)), pad=tuple(cfg.get("pad", (0.07, 0.10))),
+                      px=int(cfg.get("px", 0)), rotate=float(cfg.get("rotate", 0)),
+                      line_gap=float(cfg.get("line_gap", 0.28)), edge=float(cfg.get("edge", 0.02)),
+                      labels=cfg.get("labels"))
+    return {"no": no, "plain": r["path"], "seconds": r["seconds"], "screen": True, "font_px": r["font_px"]}
+
+
 # --------------------------------------------------------------------------- bubbles from the script
 
 def parse(line):
@@ -191,6 +238,8 @@ def speakers(ep: Episode) -> dict[int, list[str]]:
         sp = []
         for line in f.get("script", []):
             b = parse(line)
+            if b["kind"] != "caption" and ep.on_screen(f["no"]):
+                continue                                # drawn on the screen, no balloon and no tail
             if b["kind"] != "caption" and b["speaker"] not in sp:
                 sp.append(b["speaker"])
         if sp:
@@ -199,6 +248,13 @@ def speakers(ep: Episode) -> dict[int, list[str]]:
 
 
 def hold_frame(ep: Episode, no: int) -> Image.Image:
+    if not os.path.isfile(ep.final(no)) and os.path.isfile(ep.plain(no)):    # a screen picture: its plain shot
+        tmp = ep.f(f"hold_p{no:02d}.tmp.png")
+        video.grab_frame(ep.plain(no), tmp)
+        with Image.open(tmp) as im:
+            f = im.convert("RGB").resize((W, H))
+        os.remove(tmp)
+        return f
     im = Image.open(ep.final(no))
     im.seek(im.n_frames - 1)
     f = im.convert("RGB")
@@ -247,6 +303,8 @@ def bubble_specs(ep: Episode) -> dict[int, list[dict]]:
         specs = []
         for i, line in enumerate(f.get("script", [])):
             b = parse(line)
+            if b["kind"] != "caption" and ep.on_screen(f["no"]):
+                continue                                # drawn into the screen's own bubble by its plain shot
             b["id"] = f"p{f['no']:02d}_{i + 1}"
             if b["kind"] != "caption":
                 tail = tails.get(f["no"], {}).get(b["speaker"])

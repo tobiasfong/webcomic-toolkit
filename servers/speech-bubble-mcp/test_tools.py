@@ -211,12 +211,33 @@ def test_video():
         check("video: unknown animation rejected", True)
 
 
+def test_screen():
+    """A pale tilted message bubble on a gray screen: its corners are found, and the message lands inside it."""
+    import screen
+    import numpy as np
+    W, H = 1920, 1080
+    im = Image.new("RGB", (W, H), (200, 200, 200))
+    quad = [(600, 420), (1300, 260), (1380, 640), (680, 800)]
+    ImageDraw.Draw(im).polygon(quad, fill=(246, 246, 244))
+    q = screen.bubble_quad(screen.bubble_mask(im, (990, 530)))
+    err = max(min(np.hypot(*(np.array(c) - p)) for p in q) for c in quad)
+    check("screen: bubble corners found", err < 4, f"worst {err:.1f} px")
+    pl = screen.plan(im, "How does it feel?", (990 / W, 530 / H), zoom=1.0, out=(W, H))
+    a = np.asarray(screen.frame_at(pl, 2.0, 2.0, 0.4, 0.3)).astype(int) - np.asarray(im).astype(int)
+    ys, xs = np.nonzero(np.abs(a).sum(2) > 30)
+    inside = Image.new("L", (W, H))
+    ImageDraw.Draw(inside).polygon(quad, fill=255)
+    check("screen: the message is drawn only inside the bubble",
+          len(xs) > 500 and (np.asarray(inside)[ys, xs] > 0).all(), f"{len(xs)} px")
+
+
 if __name__ == "__main__":
     try:
         test_script()
         test_fit()
         test_still()
         test_video()
+        test_screen()
         st = server.check_status()
         check("status: fonts for all four languages",
               not any(str(v).startswith("MISSING") for v in st["fonts"].values()), st["fonts"])
