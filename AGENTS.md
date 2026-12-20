@@ -2230,6 +2230,20 @@ Four things a session must carry without looking anything up:
   laptop slept at 05:56, which is the intended behavior: awake while there is
   work, asleep once it is done. A watcher started BY a server does not hold
   the app either -- it must be the agent's own background task.
+
+  ⚠ **A watcher ALONE does not hold it either: call `request_keep_awake`
+  (`until: "session_idle"`) in the same message, EVERY run.** Measured
+  2026-12-20: the watcher was running, the last turn ended at 05:27, and the
+  laptop slept ("System Idle") at 05:27 + 2 h 1 min, for two more hours,
+  killing a take. So without the call the app's hold through a background
+  task seems to end about two hours after the last turn (inferred from that
+  one timing, not documented), and Windows sleeps at once, its idle timer
+  long expired. The call itself lapses after 12 hours: the last one had been
+  made a day and a half before, so a call from an earlier night covers
+  nothing. Belt and braces since then:
+  a small script of the agent's own, run as a background task, that calls
+  Windows' `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)`
+  every minute until the line is empty.
 - ComfyUI runs prompts **serially**. Submit one job at a time; stacked jobs burn
   their timeouts waiting in queue.
 
