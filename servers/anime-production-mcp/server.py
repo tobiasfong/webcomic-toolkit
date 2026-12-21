@@ -76,7 +76,7 @@ import ltx_workflow as lw  # noqa: E402
 import shots as sh  # noqa: E402
 from tools import artifacts  # noqa: E402
 from tools import assemble as asm  # noqa: E402
-from tools import effects, framing, motion, subs  # noqa: E402
+from tools import ambience, effects, framing, motion, subs  # noqa: E402
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
@@ -671,6 +671,41 @@ def add_water(clip_path: str, out_path: str, mask_path: str | None = None,
     return effects.water(clip_path, out_path, mask_path, polygons,
                          tuple(ref_size) if ref_size else None,
                          sparkles, ripples, gain, fps)
+
+
+@mcp.tool()
+def ambient_video(still_path: str, out_path: str, seconds: float | None = None,
+                  effects: list | None = None, idles: list | None = None,
+                  audio_path: str | None = None, audio_start: float = 0.0,
+                  start: float = 0.0, occluder_path: str | None = None,
+                  canvas: dict | None = None, fade_in: float = 1.0,
+                  fade_out: float = 2.0, width: int = 1920, height: int = 1080,
+                  fps: int = 24, overlays: list | None = None) -> dict:
+    """A soundtrack video: one still held for a whole song, weather drawn over
+    it, and short idle takes (a blink, a sigh, a glance) that fade in from the
+    still and back to it.
+
+    effects: [{"kind": "snow"|"rain"|"motes"|"sprites"|"light", ...}] -- drawn,
+      in three depth layers (far, mid, near); see tools/ambience.py for every
+      field. "sprites" takes `paths` (transparent PNGs of petals, leaves).
+      "light" is a soft glow that drifts and breathes (moonlight, a lamp).
+    idles: [{"clip", "at", "box": [x0, y0, x1, y1] (fractions of the still),
+      "fps": 12, "fade": 0.3}] -- with a box, the clip is a take of that CROP
+      and only that box moves, so one of several characters moves while the
+      rest stay exactly as drawn. Each take should start on the still and end
+      on it (LTX with the crop as both start and end frame).
+    canvas: {"height": 0.84, "background": [[r,g,b],[r,g,b]], "shadow": 0.55}
+      -- the CD-cover layout, the picture centered on a backdrop.
+    occluder_path: a matte of the figures; far and middle layers pass behind.
+    overlays: [{"path": title.png, "breathe": 0.15}] -- transparent PNGs over
+      the picture (a title), optionally brightening and fading a little.
+    seconds defaults to the audio's length. `start` renders a window of the
+    timeline (a preview) exactly as the full render shows it there.
+    """
+    return ambience.render(still_path, out_path, seconds, effects, idles,
+                           audio_path, audio_start, start, occluder_path,
+                           (width, height), fps, fade_in, fade_out,
+                           canvas=canvas, overlays=overlays)
 
 
 # --------------------------------------------------------------------------- #

@@ -119,6 +119,63 @@ def main() -> int:
         assert out.load()[5, 5] == (0, 90, 200), "cover left background showing"
     check("cover fills the canvas", fit_cover_crops)
 
+    print("ambience")
+
+    from tools import ambience
+    from PIL import Image as _Im
+    import numpy as np
+
+    def weather_is_deterministic():
+        for kind in ("snow", "rain", "motes"):
+            p = ambience._Particles({"kind": kind, "seed": 3}, (320, 180), 24, 180 / 1080)
+            a, b, c = (np.zeros((180, 320, 3), np.float32) for _ in range(3))
+            p.draw(a, 2.0, ambience.LAYERS)
+            p.draw(b, 2.0, ambience.LAYERS)
+            p.draw(c, 2.5, ambience.LAYERS)
+            assert a.max() > 0, kind + " drew nothing"
+            assert np.array_equal(a, b), kind + " is not the same at the same time"
+            assert not np.array_equal(a, c), kind + " did not move"
+    check("weather: drawn, repeatable, moving", weather_is_deterministic)
+
+    def sprites_tumble():
+        sp = _Im.new("RGBA", (40, 20), (0, 0, 0, 0))
+        sp.paste((250, 190, 210, 255), (4, 4, 36, 16))
+        path = os.path.join(tmp, "petal.png")
+        sp.save(path)
+        p = ambience._Particles({"kind": "sprites", "paths": [path], "seed": 1}, (320, 180), 24, 180 / 1080)
+        bank = p.groups[0]["bank"][0]
+        assert len(bank) == ambience.TURNS and len(bank[0]) == ambience.ANGLES, (len(bank), len(bank[0]))
+        widths = [bank[t][0][1].shape[1] for t in range(ambience.TURNS)]
+        assert widths[0] > widths[ambience.TURNS // 2], widths      # turning over narrows it toward its edge
+    check("sprites: a bank of turns and angles", sprites_tumble)
+
+    def box_feather_stops_at_picture_edge():
+        r = np.zeros((40, 60, 1), np.float32)
+        r[10:30, 10:50] = 1
+        out = ambience._unfeather_edges(r, (0, 0, 60, 40), (200, 100))   # touches the left and top edges
+        assert out[20, 0, 0] == 1 and out[0, 20, 0] == 1, "edge still feathered"
+        assert out[20, 59, 0] == 0, "an inner side lost its feather"
+    check("idle box: no feather along the picture's edge", box_feather_stops_at_picture_edge)
+
+    try:
+        assemble.find_ffmpeg()
+    except FileNotFoundError:
+        skip("ambient render", "no ffmpeg; set WEBCOMIC_ANIME_FFMPEG")
+    else:
+        def ambient_render():
+            still = os.path.join(tmp, "still.png")
+            _Im.new("RGB", (400, 400), (40, 60, 120)).save(still)
+            frames = [_Im.new("RGB", (100, 100), (40 + 8 * i, 60, 120)) for i in range(12)]
+            idle = os.path.join(tmp, "idle.webp")
+            frames[0].save(idle, save_all=True, append_images=frames[1:], duration=83, loop=0)
+            r = ambience.render(still, os.path.join(tmp, "amb.mp4"), seconds=1.5,
+                                effects=[{"kind": "snow"}, {"kind": "light", "center": [0.5, 0.3]}],
+                                idles=[{"clip": idle, "at": 0.2, "box": [0.25, 0.25, 0.5, 0.5]}],
+                                size=(320, 180), canvas={"height": 0.8})
+            assert r["frames"] == 36 and os.path.getsize(r["path"]) > 1000, r
+            assert r["picture"][0] == r["picture"][1], r            # a square still stays square on the canvas
+        check("ambient render: cover, weather, a boxed idle", ambient_render)
+
     print("timing")
 
     if not clip:
