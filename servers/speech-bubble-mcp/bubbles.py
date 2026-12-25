@@ -18,6 +18,8 @@ Kinds:
   caption  rectangle box for narration, no tail
   shout    spiky burst, straight sharp tail, type 15% larger
   whisper  ellipse with a dashed outline
+  offscreen  hexagon, for a voice whose speaker is out of the picture or on the
+           other end of a phone; its tail is optional
 
 Coordinates in a bubble spec are NORMALIZED to the frame (0-1) so one spec
 works on a 1536x864 render and on the 1920x1080 delivery alike. Values above 1
@@ -35,8 +37,11 @@ from PIL import Image, ImageDraw, ImageFilter
 
 import lettering as lt
 
-KINDS = ("speech", "thought", "caption", "shout", "whisper")
+KINDS = ("speech", "thought", "caption", "shout", "whisper", "offscreen")
 SS = 3  # supersampling factor
+# The hexagon that just holds a circle of radius 1: flat top and bottom, points at the sides. Stretched with the
+# text ellipse, it always holds the words the ellipse holds.
+HEX_TIP, HEX_TOP = 2 / math.sqrt(3), 1 / math.sqrt(3)
 
 NAMED_AT = ("top-left", "top", "top-right", "left", "center", "right",
             "bottom-left", "bottom", "bottom-right")
@@ -107,6 +112,8 @@ class Placed:
             return b.hw + 0.4 * rb, b.hh + 0.4 * rb
         if b.kind == "shout":
             return b.hw * 1.04 + b.font_px * 0.9, b.hh * 1.04 + b.font_px * 0.9
+        if b.kind == "offscreen":
+            return b.hw * HEX_TIP, b.hh
         return b.hw, b.hh
 
 
@@ -447,8 +454,12 @@ def primitives(p: Placed, rng: random.Random):
     elif b.kind == "flash":
         # The body only; its radiating lines are drawn by _flash_lines, outside the fill/outline masks.
         prims.append(("ellipse", cx, cy, a * 1.04, bb * 1.04))
-    else:  # speech, whisper
-        prims.append(("ellipse", cx, cy, a, bb))
+    else:  # speech, whisper, offscreen
+        if b.kind == "offscreen":
+            prims.append(("poly", [(cx + sx * a, cy + sy * bb) for sx, sy in (
+                (-HEX_TIP, 0), (-HEX_TOP, -1), (HEX_TOP, -1), (HEX_TIP, 0), (HEX_TOP, 1), (-HEX_TOP, 1))]))
+        else:
+            prims.append(("ellipse", cx, cy, a, bb))
         if p.tail is not None:
             tp = _tail_poly(p, a, bb)
             if tp:

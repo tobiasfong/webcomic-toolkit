@@ -23,10 +23,13 @@ Files beside the episode (no code per episode):
                            "extra": {"<no>": [bubble, ...]}}   -- lettering that is not a script line ("TO BE
                           CONTINUED"); target = the episode's length in seconds (the last shot's hold is stretched to
                           land on it, e.g. the end of its song), 0 for none
+                           "parts": {"<no>": [seconds, ...]}   -- where each next speaker's clip begins in a FINAL
+                          joined from several takes, one speaker each (see _plan)
     lettering_layout.json the layout page's file; lettering_log.json; concat_list.txt
 
 Script lines: "Caption text: ..." / "Second caption text: ..." become captions, a line in _underscores_ a thought,
-anything else speech; "<Speaker> second bubble: ..." is the same speaker's next bubble.
+anything else speech; "<Speaker> second bubble: ..." is the same speaker's next bubble. "<Speaker> (off-screen): ..."
+is a hexagon; it gets a tail only when tails.json gives that speaker one (a voice from a phone in the picture).
 """
 from __future__ import annotations
 
@@ -92,6 +95,12 @@ class Episode:
         first clip). Relative paths are from the FINALs' folder."""
         s = _read(self.f("lettering.json"), {})
         return {int(k): (v if os.path.isabs(v) else os.path.join(self.home, v)) for k, v in s.get("after", {}).items()}
+
+    def parts(self):
+        """lettering.json "parts": {"<no>": [seconds, ...]} -- a FINAL joined from one clip per speaker: where each
+        clip after the first begins, so that speaker's bubble comes in as they start talking."""
+        s = _read(self.f("lettering.json"), {})
+        return {int(k): [float(x) for x in v] for k, v in s.get("parts", {}).items()}
 
     def src(self, f):
         """The picture whose animation a frame plays (a frame may reuse another's)."""
@@ -171,27 +180,32 @@ def build_plain_shots(episode_path: str, nos: list[int] | None = None) -> list[d
         if not os.path.isfile(src):
             done.append({"no": no, "error": "no FINAL"})
             continue
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        proc = subprocess.Popen([ff, "-y", "-loglevel", "error", "-f", "image2pipe", "-vcodec", "bmp", "-r",
-                                 str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-                                 "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
-        im, owed, n = Image.open(src), 0.0, 0
-        for k, ms in enumerate(durations(src)):
-            im.seek(k)
-            a = np.asarray(im.convert("RGB"))
-            top = (a.shape[0] - H) // 2                     # 1088-high takes lose 4 px top and bottom
-            buf = io.BytesIO()
-            Image.fromarray(np.ascontiguousarray(a[top:top + H, :W])).save(buf, "BMP")
-            owed += ms * FPS / 1000                         # carry the rounding so the length stays true
-            reps = int(round(owed))
-            owed -= reps
-            for _ in range(reps):
-                proc.stdin.write(buf.getvalue())
-            n += reps
-        proc.stdin.close()
-        proc.wait()
-        done.append({"no": no, "plain": out, "seconds": round(n / FPS, 2)})
+        done.append({"no": no, "plain": out, "seconds": _encode_plain(ff, src, out)})
     return done
+
+
+def _encode_plain(ff: str, src: str, out: str) -> float:
+    """An animated WebP as a plain video."""
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    proc = subprocess.Popen([ff, "-y", "-loglevel", "error", "-f", "image2pipe", "-vcodec", "bmp", "-r",
+                             str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+                             "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
+    im, owed, n = Image.open(src), 0.0, 0
+    for k, ms in enumerate(durations(src)):
+        im.seek(k)
+        a = np.asarray(im.convert("RGB"))
+        top = (a.shape[0] - H) // 2                     # 1088-high takes lose 4 px top and bottom
+        buf = io.BytesIO()
+        Image.fromarray(np.ascontiguousarray(a[top:top + H, :W])).save(buf, "BMP")
+        owed += ms * FPS / 1000                         # carry the rounding so the length stays true
+        reps = int(round(owed))
+        owed -= reps
+        for _ in range(reps):
+            proc.stdin.write(buf.getvalue())
+        n += reps
+    proc.stdin.close()
+    proc.wait()
+    return round(n / FPS, 2)
 
 
 def _screen_shot(ep: Episode, f: dict, cfg: dict, t: dict) -> dict:
@@ -223,13 +237,16 @@ def parse(line):
     if "caption" in label.lower():
         return {"kind": "caption", "text": text}
     speaker = re.sub(r"\s*\(?second bubble\)?$", "", label, flags=re.I)
+    text = re.sub(r"_(\s+)_(?=\S)", r"\1", text) if re.fullmatch(r"_[^_]+_(\s+_[^_]+_)+", text) else text   # Word can
+    # split one italic line into runs ("_The boss_ _is here!_"): one thought, not two marked spans
     if len(text) > 1 and text[0] == "_" and text[-1] == "_":
         return {"kind": "thought", "speaker": speaker, "text": text[1:-1].strip()}
     if text and text[0] in QUOTES:
         text = text[1:]
     if text and text[-1] in QUOTES:
         text = text[:-1]
-    return {"kind": "speech", "speaker": speaker, "text": text.strip()}
+    kind = "offscreen" if re.search(r"off-?\s?screen", label, re.I) else "speech"
+    return {"kind": kind, "speaker": speaker, "text": text.strip()}
 
 
 def speakers(ep: Episode) -> dict[int, list[str]]:
@@ -308,6 +325,9 @@ def bubble_specs(ep: Episode) -> dict[int, list[dict]]:
             b["id"] = f"p{f['no']:02d}_{i + 1}"
             if b["kind"] != "caption":
                 tail = tails.get(f["no"], {}).get(b["speaker"])
+                if tail is None and b["kind"] == "offscreen":
+                    specs.append(b)
+                    continue
                 if tail is None:
                     raise ValueError(f"picture {f['no']}: no tail for {b['speaker']!r} in tails.json")
                 b["tail"] = tail
@@ -329,7 +349,7 @@ def recommend(specs):
             b["max_width"] = 0.32
             caps += 1
             continue
-        tx, ty = b["tail"]
+        tx, ty = b.get("tail", (0.5, 0.3))
         x, y = min(0.84, max(0.16, tx)), min(0.85, max(0.70, ty + 0.30))
         for _ in range(4):
             clash = next((p for p in placed if abs(p[0] - x) < 0.30 and abs(p[1] - y) < 0.16), None)
@@ -373,24 +393,41 @@ def build_layout(episode_path: str) -> dict:
 
 # --------------------------------------------------------------------------- lettering
 
-def _plan(shot, base, t):
+def _plan(shot, base, t, parts=()):
     """Each bubble's start and the shot's length. A bubble may carry its own "start" (seconds into the shot): it
     comes in no earlier than that -- for a line that must wait for the action (a cough after the man sits up).
     "start_exact" brings it in at exactly that time even while the bubble before is still being read -- for a
     second speaker who talks before the first line could be read through (a two-clip picture whose b clip is the
-    second speaker). The shot lasts until every bubble has been read."""
+    second speaker).
+
+    `parts` = where each next speaker's clip begins (Episode.parts). A change of speaker moves on to the next clip,
+    and that speaker's bubble comes in "lead" seconds after they start talking, whether or not the line before has
+    been read: waiting for it brought the bubble in seconds after they had finished, and holding the clip before
+    until it was read put a pause between the two (the author turned down both, episode 13).
+
+    The shot lasts until every bubble has been read, one after another; what the clips do not cover is held on the
+    last frame."""
     start, starts, need = t["lead"], [], 0.0
+    part, who = 0, None
     for b in shot["bubbles"]:
         read = max(t["min_read"], len(b["text"]) / t["cps"])
+        at = None
+        if b["kind"] != "caption":
+            if who is not None and b.get("speaker") != who and part < len(parts):
+                at = parts[part] + t["lead"]
+                start = max(start, at)
+                part += 1
+            who = b.get("speaker")
         if b.get("start_exact") is not None:
             at = float(b["start_exact"])
+            need = max(need, at + read + t["tail"])
         else:
             if b.get("start") is not None:
                 start = max(start, float(b["start"]))
-            at = start
+            at = start if at is None else at
+            need = max(need, start + read + t["tail"])
         starts.append(round(at, 3))
-        need = max(need, at + read + t["tail"])
-        start = max(start, at + t["fade"] + read)
+        start = max(start, at + t["fade"] + read) if at >= start else start + t["fade"] + read
     return starts, max(base, need) if shot["bubbles"] else base
 
 
@@ -403,7 +440,9 @@ def letter(episode_path: str, nos: list[int] | None = None, assemble: bool = Tru
         doc = json.load(fh)
     reuse = {f["no"]: ep.src(f) for f in ep.frames}
     base = {int(s["id"]): video.probe(ep.plain(reuse[int(s["id"])]))["duration"] for s in doc["shots"]}
-    length = {int(s["id"]): _plan(s, base[int(s["id"])], t)[1] for s in doc["shots"]}
+    parts = ep.parts()
+    plans = {int(s["id"]): _plan(s, base[int(s["id"])], t, parts.get(int(s["id"]), ())) for s in doc["shots"]}
+    length = {no: p[1] for no, p in plans.items()}
     last = int(doc["shots"][-1]["id"])
     length[last] += max(0.0, t["target"] - sum(length.values()))
     log_p = ep.f("lettering_log.json")
@@ -418,7 +457,7 @@ def letter(episode_path: str, nos: list[int] | None = None, assemble: bool = Tru
             # must stretch the LAST shot needs that shot to carry lettering (a "TO BE CONTINUED" in "extra")
             rows[no] = {"no": no, "file": src, "seconds": base[no], "lettered": False}
             continue
-        starts, _ = _plan(s, base[no], t)
+        starts, _ = plans[no]
         bubbles = [dict({k: b[k] for k in KEEP if k in b}, start=st) for b, st in zip(s["bubbles"], starts)]
         r = letter_video(project=ep.project, source=src, bubbles=bubbles, lang="en", name=ep.shot(no),
                          fade=t["fade"], hold=f"{max(0.0, length[no] - base[no]):.3f}")

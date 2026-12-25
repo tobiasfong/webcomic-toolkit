@@ -15,7 +15,7 @@ the harness or the author, and the same spec renders in any of them.
 A bubble spec:
 
     {"id": "l3",                       optional; script ids carry through
-     "kind": "speech",                 speech | thought | caption | shout | whisper
+     "kind": "speech",                 speech | thought | caption | shout | whisper | offscreen
      "text": "Words." or {"en": "...", "zh": "..."},
      "at": [0.3, 0.25] or "top-left",  bubble center, 0-1 of the frame; omit to auto-place
      "tail": [0.42, 0.55] or "left",   the speaker's mouth or head; omit for no tail

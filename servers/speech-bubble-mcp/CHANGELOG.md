@@ -4,6 +4,15 @@
 
 ### Added
 
+- **An off-screen bubble** (`"kind": "offscreen"`): a hexagon, for a voice whose speaker is out of the picture
+  or on the other end of a phone. In an episode script, a speaker labeled `(off-screen)` gets one. Its tail is
+  optional.
+
+- **A picture joined from one clip per speaker** (`lettering.json` `"parts": {"<no>": [seconds, ...]}`, where
+  each next clip begins). Each speaker's bubble comes in as they start talking, even while the line before is
+  still being read; the shot is held at its end until both are read.
+- An italic line that Word split into runs (`_The boss_ _is here_`) is one thought again; the space between
+  the runs used to be lost.
 - **Italics in a bubble.** Text the script sets between `_underscores_` (a book title) is drawn in the
   lettering font's italic sibling (Comic Sans Bold Italic for Comic Sans Bold), and the underscores are no
   longer printed. Each word of the span is marked on its own, so wrapping can never split a pair.

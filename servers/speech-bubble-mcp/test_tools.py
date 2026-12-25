@@ -211,6 +211,21 @@ def test_video():
         check("video: unknown animation rejected", True)
 
 
+def test_plan():
+    """The timing of a picture joined from one clip per speaker, and an italic line Word split into runs."""
+    import episode_letter as el
+    t = dict(el.TIMING)
+    say = lambda who, n: {"kind": "speech", "speaker": who, "text": "x" * n}          # noqa: E731
+    st, length = el._plan({"bubbles": [say("A", 96), say("B", 24)]}, 4.0, t, [2.0])
+    check("plan: bubble comes in as its speaker talks", abs(st[1] - 2.4) < 1e-6, st)
+    check("plan: long enough to read both", abs(length - 6.5) < 1e-6, length)
+    st, length = el._plan({"bubbles": [say("A", 10), say("B", 10), say("C", 10)]}, 6.0, t, [2.0, 4.0])
+    check("plan: three speakers", st == [0.4, 2.4, 4.4] and abs(length - 6.2) < 1e-6, (st, length))
+    st, _ = el._plan({"bubbles": [say("A", 10), say("A", 10)]}, 2.0, t)
+    check("plan: one speaker as before", abs(st[1] - 1.9) < 1e-6, st)
+    check("parse: split italics are one thought", el.parse("A: _The boss_ _is here!_")["text"] == "The boss is here!")
+
+
 def test_screen():
     """A pale tilted message bubble on a gray screen: its corners are found, and the message lands inside it."""
     import screen
@@ -237,6 +252,7 @@ if __name__ == "__main__":
         test_fit()
         test_still()
         test_video()
+        test_plan()
         test_screen()
         st = server.check_status()
         check("status: fonts for all four languages",
